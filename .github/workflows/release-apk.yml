@@ -149,6 +149,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if gh release view "${RELEASE_VERSION}" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_VERSION} already exists; skipping duplicate publish."
+            exit 0
+          fi
+
           RELEASE_APK="dist-apk/velox-hud-${RELEASE_VERSION}-release.apk"
           DEBUG_APK="dist-apk/velox-hud-${RELEASE_VERSION}-debug.apk"
 
