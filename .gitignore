@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-apk/
+coverage/
+
+# Android signing secrets & keystores (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+
+# Android local build artifacts
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+
+# Tooling / misc
+.superpowers/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+npm-debug.log*
