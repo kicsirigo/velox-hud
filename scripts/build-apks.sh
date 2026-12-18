@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-v1.0.0}"
+VERSION="${1:-v2.0.0}"
 
 if [[ ! "${VERSION}" =~ ^[a-zA-Z0-9._-]+$ ]]; then
   echo "Error: VERSION must match ^[a-zA-Z0-9._-]+$ (got: '${VERSION}')" >&2
@@ -14,12 +14,8 @@ DOCKER_IMAGE="ghcr.io/cirruslabs/android-sdk:35"
 
 cd "${ROOT_DIR}"
 
-echo "==> [1/5] Building web bundle and syncing Capacitor Android project..."
-npm run build
-npx cap sync android
-
-if [[ ! -d "${ROOT_DIR}/android" ]]; then
-  echo "Error: android/ directory not found. Run 'npx cap add android' first." >&2
+if [[ ! -f "${ROOT_DIR}/gradlew" ]]; then
+  echo "Error: gradlew not found at ${ROOT_DIR}/gradlew" >&2
   exit 1
 fi
 
@@ -39,7 +35,7 @@ DOCKER_ARGS=(
   -v "${ROOT_DIR}:/workspace"
   -v "${SDK_CACHE_DIR}:/android-sdk"
   -v "${GRADLE_CACHE_DIR}:/gradle-cache"
-  -w /workspace/android
+  -w /workspace
   -e HOME=/tmp
   -e GRADLE_USER_HOME=/gradle-cache
   -e ANDROID_HOME=/android-sdk
@@ -68,26 +64,26 @@ else
   echo "Warning: VELOX_KEYSTORE_PATH is not set; release APK will be unsigned." >&2
 fi
 
-echo "==> [2/5] Compiling Debug and Release APKs inside ${DOCKER_IMAGE}..."
+echo "==> [1/4] Running unit tests and compiling Debug + Release APKs inside ${DOCKER_IMAGE}..."
 docker "${DOCKER_ARGS[@]}" "${DOCKER_IMAGE}" bash -lc '
   set -euo pipefail
   mkdir -p /android-sdk/licenses
   cp -rn /opt/android-sdk-linux/licenses/* /android-sdk/licenses/ 2>/dev/null || true
   chmod +x ./gradlew
-  ./gradlew --no-daemon assembleDebug assembleRelease
+  ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
 '
 
-echo "==> [3/5] Collecting APKs into dist-apk/..."
+echo "==> [2/4] Collecting APKs into dist-apk/..."
 mkdir -p "${DIST_APK_DIR}"
 
-DEBUG_SRC="${ROOT_DIR}/android/app/build/outputs/apk/debug/app-debug.apk"
+DEBUG_SRC="${ROOT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
 if [[ "${SIGNED_RELEASE}" -eq 1 ]]; then
-  RELEASE_SRC="${ROOT_DIR}/android/app/build/outputs/apk/release/app-release.apk"
+  RELEASE_SRC="${ROOT_DIR}/app/build/outputs/apk/release/app-release.apk"
 else
-  if [[ -f "${ROOT_DIR}/android/app/build/outputs/apk/release/app-release.apk" ]]; then
-    RELEASE_SRC="${ROOT_DIR}/android/app/build/outputs/apk/release/app-release.apk"
+  if [[ -f "${ROOT_DIR}/app/build/outputs/apk/release/app-release.apk" ]]; then
+    RELEASE_SRC="${ROOT_DIR}/app/build/outputs/apk/release/app-release.apk"
   else
-    RELEASE_SRC="${ROOT_DIR}/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+    RELEASE_SRC="${ROOT_DIR}/app/build/outputs/apk/release/app-release-unsigned.apk"
   fi
 fi
 
@@ -106,7 +102,7 @@ DEBUG_APK="velox-hud-${VERSION}-debug.apk"
 cp "${RELEASE_SRC}" "${DIST_APK_DIR}/${RELEASE_APK}"
 cp "${DEBUG_SRC}" "${DIST_APK_DIR}/${DEBUG_APK}"
 
-echo "==> [4/5] Generating and verifying SHA-256 checksums..."
+echo "==> [3/4] Generating and verifying SHA-256 checksums..."
 (
   cd "${DIST_APK_DIR}"
   sha256sum "${RELEASE_APK}" > "${RELEASE_APK}.sha256"
@@ -115,7 +111,7 @@ echo "==> [4/5] Generating and verifying SHA-256 checksums..."
   sha256sum -c SHA256SUMS.txt
 )
 
-echo "==> [5/5] Verifying APK signatures with apksigner..."
+echo "==> [4/4] Verifying APK signatures with apksigner..."
 verify_apks() {
   if command -v apksigner >/dev/null 2>&1; then
     apksigner verify --verbose --print-certs "${DIST_APK_DIR}/${RELEASE_APK}"

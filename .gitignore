@@ -1,10 +1,18 @@
-# Dependencies
-node_modules/
+# Gradle & Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+app/.cxx/
+local.properties
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
 
-# Build outputs
-dist/
+# Release artifact staging
 dist-apk/
-coverage/
 
 # Android signing secrets & keystores (NEVER commit)
 *.jks
@@ -13,11 +21,10 @@ coverage/
 *.pem
 keystore.properties
 
-# Android local build artifacts
-android/.gradle/
-android/app/build/
-android/build/
-android/local.properties
+# IDE / editor files
+.idea/
+*.iml
+.vscode/
 
 # Tooling / misc
 .superpowers/
@@ -26,4 +33,3 @@ android/local.properties
 !.env.example
 .DS_Store
 *.log
-npm-debug.log*
