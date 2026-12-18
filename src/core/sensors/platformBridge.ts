@@ -12,6 +12,43 @@ interface CapacitorLike {
   readonly Plugins?: Readonly<Record<string, unknown>>;
 }
 
+export interface DirectGnssPermissionStatus {
+  readonly location?: string;
+}
+
+export interface DirectGnssFixPayload {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracyMeters?: number | null;
+  readonly dopplerSpeedMs?: number | null;
+  readonly headingDeg?: number | null;
+  readonly altitudeMeters?: number | null;
+  readonly altitudeAccuracyMeters?: number | null;
+  readonly timestampMs?: number | null;
+  readonly satellitesUsed?: number | null;
+  readonly satellitesVisible?: number | null;
+}
+
+export interface DirectGnssLastKnownFixResult extends Partial<DirectGnssFixPayload> {
+  readonly available: boolean;
+}
+
+export interface DirectGnssListenerHandle {
+  remove(): Promise<void>;
+}
+
+export interface DirectGnssPluginLike {
+  checkPermissions(): Promise<DirectGnssPermissionStatus>;
+  requestPermissions(): Promise<DirectGnssPermissionStatus>;
+  startWatch(): Promise<unknown>;
+  stopWatch(): Promise<unknown>;
+  getLastKnownFix(): Promise<DirectGnssLastKnownFixResult>;
+  addListener(
+    eventName: 'gnssFix',
+    listenerFunc: (fix: DirectGnssFixPayload) => void,
+  ): Promise<DirectGnssListenerHandle>;
+}
+
 interface MotionEventWithPermission {
   readonly requestPermission?: () => Promise<'granted' | 'denied'>;
 }
@@ -81,6 +118,33 @@ export function hasCapacitorPlugin(pluginName: string): boolean {
     return false;
   }
   return Object.hasOwn(cap.Plugins, pluginName) && cap.Plugins[pluginName] !== undefined;
+}
+
+function isDirectGnssPluginLike(value: unknown): value is DirectGnssPluginLike {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate['checkPermissions'] === 'function' &&
+    typeof candidate['requestPermissions'] === 'function' &&
+    typeof candidate['startWatch'] === 'function' &&
+    typeof candidate['stopWatch'] === 'function' &&
+    typeof candidate['getLastKnownFix'] === 'function' &&
+    typeof candidate['addListener'] === 'function'
+  );
+}
+
+export function getDirectGnssPlugin(): DirectGnssPluginLike | null {
+  if (!isCapacitorNative()) {
+    return null;
+  }
+  const cap = getCapacitorGlobal();
+  if (cap === null || cap.Plugins === undefined) {
+    return null;
+  }
+  const plugin = cap.Plugins['DirectGnss'];
+  return isDirectGnssPluginLike(plugin) ? plugin : null;
 }
 
 /**
@@ -173,6 +237,42 @@ function positionToGnssFix(position: GenericPositionLike): GnssFix {
   };
 }
 
+function directGnssPayloadToGnssFix(payload: DirectGnssFixPayload): GnssFix {
+  return {
+    latitude: payload.latitude,
+    longitude: payload.longitude,
+    accuracyMeters:
+      typeof payload.accuracyMeters === 'number' && Number.isFinite(payload.accuracyMeters)
+        ? payload.accuracyMeters
+        : 999,
+    dopplerSpeedMs: toFiniteOrNull(payload.dopplerSpeedMs),
+    headingDeg: toFiniteOrNull(payload.headingDeg),
+    altitudeMeters: toFiniteOrNull(payload.altitudeMeters),
+    altitudeAccuracyMeters: toFiniteOrNull(payload.altitudeAccuracyMeters),
+    timestampMs:
+      typeof payload.timestampMs === 'number' && Number.isFinite(payload.timestampMs)
+        ? payload.timestampMs
+        : Date.now(),
+  };
+}
+
+function isDirectGnssPermissionGranted(status: DirectGnssPermissionStatus): boolean {
+  return status.location === 'granted';
+}
+
+async function ensureDirectGnssPermission(plugin: DirectGnssPluginLike): Promise<boolean> {
+  try {
+    const current = await plugin.checkPermissions();
+    if (isDirectGnssPermissionGranted(current)) {
+      return true;
+    }
+    const requested = await plugin.requestPermissions();
+    return isDirectGnssPermissionGranted(requested);
+  } catch {
+    return false;
+  }
+}
+
 function isCapacitorPermissionGranted(status: {
   readonly location?: string;
   readonly coarseLocation?: string;
@@ -250,6 +350,8 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
 
   let watchId: number | null = null;
   let capacitorWatchId: CallbackID | null = null;
+  let directGnssListener: DirectGnssListenerHandle | null = null;
+  let directGnssWatching = false;
   let wakeLockSentinel: WakeLockSentinelLike | null = null;
   let active = false;
   let activeCallbacks: TelemetryCallbacks | null = null;
@@ -277,6 +379,17 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
     activeCallbacks.onGnssFix(positionToGnssFix(position));
   }
 
+  function emitDirectGnssFix(payload: DirectGnssFixPayload): void {
+    if (!active || activeCallbacks === null) {
+      return;
+    }
+    if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude)) {
+      return;
+    }
+    activeCallbacks.onPermissionChange?.('granted');
+    activeCallbacks.onGnssFix(directGnssPayloadToGnssFix(payload));
+  }
+
   function handleGeoError(code: number | undefined, message: string | undefined): void {
     if (!active || activeCallbacks === null) {
       return;
@@ -286,6 +399,94 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
       activeCallbacks.onPermissionChange?.('denied');
     }
     activeCallbacks.onError?.(new Error(message || 'Geolocation error'));
+  }
+
+  async function startDirectGnss(plugin: DirectGnssPluginLike): Promise<boolean> {
+    const granted = await ensureDirectGnssPermission(plugin);
+    if (!active) {
+      return false;
+    }
+    if (!granted) {
+      activeCallbacks?.onPermissionChange?.('denied');
+      activeCallbacks?.onError?.(
+        new Error('Location permission denied. Enable location access to see your position.'),
+      );
+      return false;
+    }
+
+    activeCallbacks?.onPermissionChange?.('granted');
+
+    if (directGnssListener === null) {
+      try {
+        const handle = await plugin.addListener('gnssFix', (payload: DirectGnssFixPayload) => {
+          emitDirectGnssFix(payload);
+        });
+        if (!active) {
+          void handle.remove().catch(() => undefined);
+          return false;
+        }
+        directGnssListener = handle;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to subscribe to DirectGnss';
+        handleGeoError(undefined, msg);
+        return false;
+      }
+    }
+
+    if (!directGnssWatching) {
+      try {
+        await plugin.startWatch();
+        if (!active) {
+          void plugin.stopWatch().catch(() => undefined);
+          return false;
+        }
+        directGnssWatching = true;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to start DirectGnss watch';
+        handleGeoError(undefined, msg);
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  async function requestDirectGnssFix(plugin: DirectGnssPluginLike): Promise<boolean> {
+    if (!directGnssWatching) {
+      const started = await startDirectGnss(plugin);
+      if (!started) {
+        return false;
+      }
+    }
+
+    try {
+      const lastKnown = await plugin.getLastKnownFix();
+      if (
+        active &&
+        lastKnown.available &&
+        typeof lastKnown.latitude === 'number' &&
+        typeof lastKnown.longitude === 'number'
+      ) {
+        emitDirectGnssFix({
+          latitude: lastKnown.latitude,
+          longitude: lastKnown.longitude,
+          accuracyMeters: lastKnown.accuracyMeters,
+          dopplerSpeedMs: lastKnown.dopplerSpeedMs,
+          headingDeg: lastKnown.headingDeg,
+          altitudeMeters: lastKnown.altitudeMeters,
+          altitudeAccuracyMeters: lastKnown.altitudeAccuracyMeters,
+          timestampMs: lastKnown.timestampMs,
+          satellitesUsed: lastKnown.satellitesUsed,
+          satellitesVisible: lastKnown.satellitesVisible,
+        });
+        return true;
+      }
+      return directGnssWatching;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Waiting for GPS fix';
+      handleGeoError(undefined, msg);
+      return directGnssWatching;
+    }
   }
 
   async function startCapacitorGeolocation(): Promise<boolean> {
@@ -419,6 +620,11 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
 
     async requestPermissions(): Promise<boolean> {
       const motionOk = await requestMotionPermissions();
+      const directGnss = getDirectGnssPlugin();
+      if (directGnss !== null) {
+        const geoOk = await startDirectGnss(directGnss);
+        return motionOk && geoOk;
+      }
       if (isCapacitorNative()) {
         const geoOk = await startCapacitorGeolocation();
         return motionOk && geoOk;
@@ -428,6 +634,10 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
     },
 
     async requestLocationFix(): Promise<boolean> {
+      const directGnss = getDirectGnssPlugin();
+      if (directGnss !== null) {
+        return requestDirectGnssFix(directGnss);
+      }
       if (isCapacitorNative()) {
         return startCapacitorGeolocation();
       }
@@ -441,7 +651,10 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
       active = true;
       activeCallbacks = callbacks;
 
-      if (isCapacitorNative()) {
+      const directGnss = getDirectGnssPlugin();
+      if (directGnss !== null) {
+        void startDirectGnss(directGnss);
+      } else if (isCapacitorNative()) {
         void startCapacitorGeolocation();
       } else if (typeof navigator === 'undefined' || !navigator.geolocation) {
         callbacks.onPermissionChange?.('unsupported');
@@ -543,6 +756,28 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
     async stop(): Promise<void> {
       active = false;
       activeCallbacks = null;
+
+      if (directGnssListener !== null) {
+        const listenerToRemove = directGnssListener;
+        directGnssListener = null;
+        try {
+          await listenerToRemove.remove();
+        } catch {
+          // ignore remove errors
+        }
+      }
+
+      if (directGnssWatching) {
+        directGnssWatching = false;
+        const directGnss = getDirectGnssPlugin();
+        if (directGnss !== null) {
+          try {
+            await directGnss.stopWatch();
+          } catch {
+            // ignore stopWatch errors
+          }
+        }
+      }
 
       if (capacitorWatchId !== null) {
         const idToClear = capacitorWatchId;

@@ -243,4 +243,209 @@ describe('platformBridge hardware geolocation', () => {
       });
     }
   });
+
+  it('uses DirectGnss exclusively on native Android without invoking @capacitor/geolocation', async () => {
+    const listenerBox: { fn: ((payload: Record<string, unknown>) => void) | null } = { fn: null };
+    const mockListenerRemove = vi.fn().mockResolvedValue(undefined);
+    const mockDirectCheckPermissions = vi.fn().mockResolvedValue({ location: 'prompt' });
+    const mockDirectRequestPermissions = vi.fn().mockResolvedValue({ location: 'granted' });
+    const mockDirectAddListener = vi.fn().mockImplementation(
+      (eventName: string, handler: (payload: Record<string, unknown>) => void) => {
+        if (eventName === 'gnssFix') {
+          listenerBox.fn = handler;
+        }
+        return Promise.resolve({ remove: mockListenerRemove });
+      },
+    );
+    const mockDirectStartWatch = vi.fn().mockResolvedValue({ watching: true });
+    const mockDirectStopWatch = vi.fn().mockResolvedValue(undefined);
+    const mockDirectGetLastKnownFix = vi.fn().mockResolvedValue({
+      available: true,
+      latitude: 47.501,
+      longitude: 19.051,
+      accuracyMeters: 5.5,
+      dopplerSpeedMs: 14.2,
+      headingDeg: 180,
+      altitudeMeters: 112,
+      timestampMs: 1_700_000_010_000,
+      satellitesUsed: 9,
+      satellitesVisible: 16,
+    });
+
+    (globalThis as Record<string, unknown>)['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        DirectGnss: {
+          checkPermissions: mockDirectCheckPermissions,
+          requestPermissions: mockDirectRequestPermissions,
+          addListener: mockDirectAddListener,
+          startWatch: mockDirectStartWatch,
+          stopWatch: mockDirectStopWatch,
+          getLastKnownFix: mockDirectGetLastKnownFix,
+        },
+      },
+    };
+
+    const onGnssFix = vi.fn();
+    const onPermissionChange = vi.fn();
+    const onImuSample = vi.fn();
+
+    const source = createWebHardwareSource({ enableWakeLock: false });
+    expect(source.id).toBe('capacitor-hardware');
+
+    await source.start({
+      onGnssFix,
+      onImuSample,
+      onPermissionChange,
+    });
+
+    await vi.waitFor(() => {
+      expect(mockDirectCheckPermissions).toHaveBeenCalledTimes(1);
+      expect(mockDirectRequestPermissions).toHaveBeenCalledTimes(1);
+      expect(mockDirectAddListener).toHaveBeenCalledWith('gnssFix', expect.any(Function));
+      expect(mockDirectStartWatch).toHaveBeenCalledTimes(1);
+    });
+
+    expect(onPermissionChange).toHaveBeenCalledWith('granted');
+    expect(mockCheckPermissions).not.toHaveBeenCalled();
+    expect(mockRequestPermissions).not.toHaveBeenCalled();
+    expect(mockWatchPosition).not.toHaveBeenCalled();
+    expect(mockGetCurrentPosition).not.toHaveBeenCalled();
+
+    // Simulate live hardware GNSS fix from DirectGnssPlugin
+    expect(listenerBox.fn).not.toBeNull();
+    listenerBox.fn?.({
+      latitude: 47.4979,
+      longitude: 19.0402,
+      accuracyMeters: 4.2,
+      dopplerSpeedMs: 18.5,
+      headingDeg: 92.5,
+      altitudeMeters: 118.4,
+      altitudeAccuracyMeters: 3.1,
+      timestampMs: 1_700_000_005_000,
+      satellitesUsed: 10,
+      satellitesVisible: 18,
+    });
+
+    expect(onGnssFix).toHaveBeenLastCalledWith({
+      latitude: 47.4979,
+      longitude: 19.0402,
+      accuracyMeters: 4.2,
+      dopplerSpeedMs: 18.5,
+      headingDeg: 92.5,
+      altitudeMeters: 118.4,
+      altitudeAccuracyMeters: 3.1,
+      timestampMs: 1_700_000_005_000,
+    });
+
+    // requestLocationFix uses DirectGnss.getLastKnownFix
+    const fixOk = await source.requestLocationFix?.();
+    expect(fixOk).toBe(true);
+    expect(mockDirectGetLastKnownFix).toHaveBeenCalledTimes(1);
+    expect(onGnssFix).toHaveBeenLastCalledWith({
+      latitude: 47.501,
+      longitude: 19.051,
+      accuracyMeters: 5.5,
+      dopplerSpeedMs: 14.2,
+      headingDeg: 180,
+      altitudeMeters: 112,
+      altitudeAccuracyMeters: null,
+      timestampMs: 1_700_000_010_000,
+    });
+
+    // stop() removes the gnssFix listener and calls stopWatch()
+    await source.stop();
+    expect(mockListenerRemove).toHaveBeenCalledTimes(1);
+    expect(mockDirectStopWatch).toHaveBeenCalledTimes(1);
+    expect(mockClearWatch).not.toHaveBeenCalled();
+  });
+
+  it('reports denied permission and skips startWatch when DirectGnss permission is declined', async () => {
+    const mockDirectCheckPermissions = vi.fn().mockResolvedValue({ location: 'denied' });
+    const mockDirectRequestPermissions = vi.fn().mockResolvedValue({ location: 'denied' });
+    const mockDirectAddListener = vi.fn();
+    const mockDirectStartWatch = vi.fn();
+    const mockDirectStopWatch = vi.fn().mockResolvedValue(undefined);
+    const mockDirectGetLastKnownFix = vi.fn();
+
+    (globalThis as Record<string, unknown>)['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        DirectGnss: {
+          checkPermissions: mockDirectCheckPermissions,
+          requestPermissions: mockDirectRequestPermissions,
+          addListener: mockDirectAddListener,
+          startWatch: mockDirectStartWatch,
+          stopWatch: mockDirectStopWatch,
+          getLastKnownFix: mockDirectGetLastKnownFix,
+        },
+      },
+    };
+
+    const onPermissionChange = vi.fn();
+    const onError = vi.fn();
+
+    const source = createWebHardwareSource({ enableWakeLock: false });
+    await source.start({
+      onGnssFix: vi.fn(),
+      onImuSample: vi.fn(),
+      onPermissionChange,
+      onError,
+    });
+
+    await vi.waitFor(() => {
+      expect(onPermissionChange).toHaveBeenCalledWith('denied');
+      expect(onError).toHaveBeenCalled();
+    });
+
+    expect(mockDirectAddListener).not.toHaveBeenCalled();
+    expect(mockDirectStartWatch).not.toHaveBeenCalled();
+    expect(mockCheckPermissions).not.toHaveBeenCalled();
+    expect(mockWatchPosition).not.toHaveBeenCalled();
+
+    await source.stop();
+  });
+
+  it('surfaces GPS provider disabled error from DirectGnss without falling back to @capacitor/geolocation', async () => {
+    const mockListenerRemove = vi.fn().mockResolvedValue(undefined);
+    const mockDirectCheckPermissions = vi.fn().mockResolvedValue({ location: 'granted' });
+    const mockDirectRequestPermissions = vi.fn();
+    const mockDirectAddListener = vi.fn().mockResolvedValue({ remove: mockListenerRemove });
+    const mockDirectStartWatch = vi.fn().mockRejectedValue(new Error('GPS provider is disabled'));
+    const mockDirectStopWatch = vi.fn().mockResolvedValue(undefined);
+    const mockDirectGetLastKnownFix = vi.fn().mockResolvedValue({ available: false });
+
+    (globalThis as Record<string, unknown>)['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        DirectGnss: {
+          checkPermissions: mockDirectCheckPermissions,
+          requestPermissions: mockDirectRequestPermissions,
+          addListener: mockDirectAddListener,
+          startWatch: mockDirectStartWatch,
+          stopWatch: mockDirectStopWatch,
+          getLastKnownFix: mockDirectGetLastKnownFix,
+        },
+      },
+    };
+
+    const onError = vi.fn();
+    const source = createWebHardwareSource({ enableWakeLock: false });
+    await source.start({
+      onGnssFix: vi.fn(),
+      onImuSample: vi.fn(),
+      onError,
+    });
+
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'GPS provider is disabled' }));
+    });
+
+    expect(mockWatchPosition).not.toHaveBeenCalled();
+    await source.stop();
+    expect(mockListenerRemove).toHaveBeenCalledTimes(1);
+  });
 });
