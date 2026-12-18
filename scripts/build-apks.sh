@@ -28,13 +28,22 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+CACHE_ROOT="${VELOX_ANDROID_CACHE_DIR:-${HOME}/.cache/velox-hud-android}"
+SDK_CACHE_DIR="${CACHE_ROOT}/sdk"
+GRADLE_CACHE_DIR="${CACHE_ROOT}/gradle"
+mkdir -p "${SDK_CACHE_DIR}" "${GRADLE_CACHE_DIR}"
+
 DOCKER_ARGS=(
   run --rm
   --user "$(id -u):$(id -g)"
   -v "${ROOT_DIR}:/workspace"
+  -v "${SDK_CACHE_DIR}:/android-sdk"
+  -v "${GRADLE_CACHE_DIR}:/gradle-cache"
   -w /workspace/android
   -e HOME=/tmp
-  -e GRADLE_USER_HOME=/tmp/.gradle
+  -e GRADLE_USER_HOME=/gradle-cache
+  -e ANDROID_HOME=/android-sdk
+  -e ANDROID_SDK_ROOT=/android-sdk
 )
 
 SIGNED_RELEASE=0
@@ -60,7 +69,13 @@ else
 fi
 
 echo "==> [2/5] Compiling Debug and Release APKs inside ${DOCKER_IMAGE}..."
-docker "${DOCKER_ARGS[@]}" "${DOCKER_IMAGE}" bash -lc 'chmod +x ./gradlew && ./gradlew --no-daemon assembleDebug assembleRelease'
+docker "${DOCKER_ARGS[@]}" "${DOCKER_IMAGE}" bash -lc '
+  set -euo pipefail
+  mkdir -p /android-sdk/licenses
+  cp -rn /opt/android-sdk-linux/licenses/* /android-sdk/licenses/ 2>/dev/null || true
+  chmod +x ./gradlew
+  ./gradlew --no-daemon assembleDebug assembleRelease
+'
 
 echo "==> [3/5] Collecting APKs into dist-apk/..."
 mkdir -p "${DIST_APK_DIR}"
