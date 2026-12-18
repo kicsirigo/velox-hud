@@ -65,7 +65,7 @@ export function SignalBadge({
       role="status"
       aria-live="polite"
       aria-label={ariaParts.join(' ')}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap velox-elevated velox-tabular"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap sm:gap-1.5 sm:px-2.5 sm:text-xs velox-elevated velox-tabular"
     >
       <span
         aria-hidden="true"

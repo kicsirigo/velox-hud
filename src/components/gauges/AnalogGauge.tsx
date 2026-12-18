@@ -203,7 +203,7 @@ export function AnalogGauge({
       data-dial-face={dialFace}
       data-needle-style={needleStyle}
       data-speed-scale={speedScale}
-      className="velox-analog-gauge relative mx-auto flex aspect-square select-none items-center justify-center overflow-hidden"
+      className="velox-analog-gauge relative mx-auto flex h-full max-h-full w-auto max-w-full aspect-square select-none items-center justify-center overflow-hidden"
     >
       {/* Static Dial Face SVG */}
       <svg
@@ -384,9 +384,9 @@ export function AnalogGauge({
       </div>
 
       {/* Center Digital Readout & Optional Rolling Odometer */}
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-[8%]">
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-[7%]">
         <div
-          className={`text-3xl sm:text-4xl font-extrabold leading-none tracking-tight velox-tabular ${fontClass}`}
+          className={`text-[clamp(1.35rem,11cqmin,2.25rem)] font-extrabold leading-none tracking-tight velox-tabular ${fontClass}`}
           style={{
             color: isOverspeed ? 'var(--status-alert)' : 'var(--text-primary)',
           }}
@@ -394,13 +394,13 @@ export function AnalogGauge({
           {speedText}
         </div>
         <div
-          className="mt-1 text-[11px] font-semibold uppercase tracking-widest"
+          className="mt-0.5 text-[clamp(9px,3.5cqmin,11px)] font-semibold uppercase tracking-widest"
           style={{ color: 'var(--text-secondary)' }}
         >
           {unitLabel}
         </div>
         {showRollingOdometer && (
-          <div className="mt-1.5">
+          <div className="mt-1 velox-gauge-odo">
             <RollingOdometer meters={odometerMeters} unit={distanceUnit} />
           </div>
         )}

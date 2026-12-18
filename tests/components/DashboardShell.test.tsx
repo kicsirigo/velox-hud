@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
 import { DEFAULT_SETTINGS, saveSettings } from '../../src/core/storage/settingsStore';
 import { createTripDb } from '../../src/core/storage/tripDb';
@@ -145,5 +145,52 @@ describe('DashboardShell', () => {
     expect(alertBanner).toHaveTextContent(/speed limit exceeded/i);
 
     await db.close();
+  });
+
+  it('toggles fullscreen via top-bar button and auto-enables/restores fullscreen for HUD view', async () => {
+    const user = userEvent.setup();
+    const nativeSetFullscreen = vi.fn(async ({ enabled }: { enabled: boolean }) => ({
+      isFullscreen: enabled,
+    }));
+    const g = globalThis as Record<string, unknown>;
+    g['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        ImmersiveMode: {
+          setFullscreen: nativeSetFullscreen,
+        },
+      },
+    };
+
+    try {
+      const { source } = createControlledSource();
+      const db = createTripDb(`velox-test-fs-${Date.now()}`);
+      render(<App providerProps={{ customSource: source, tripDb: db }} />);
+
+      const fsBtn = screen.getByRole('button', { name: /enter fullscreen/i });
+      expect(fsBtn).toHaveAttribute('aria-pressed', 'false');
+
+      await user.click(fsBtn);
+      expect(nativeSetFullscreen).toHaveBeenCalledWith({ enabled: true });
+      expect(screen.getByRole('button', { name: /exit fullscreen/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      await user.click(screen.getByRole('button', { name: /exit fullscreen/i }));
+      expect(nativeSetFullscreen).toHaveBeenCalledWith({ enabled: false });
+
+      // Entering HUD auto-enables fullscreen; exiting HUD restores it to false
+      await user.click(screen.getByRole('button', { name: /hud view/i }));
+      expect(nativeSetFullscreen).toHaveBeenLastCalledWith({ enabled: true });
+
+      await user.click(screen.getByRole('button', { name: /exit hud mode/i }));
+      expect(nativeSetFullscreen).toHaveBeenLastCalledWith({ enabled: false });
+
+      await db.close();
+    } finally {
+      delete g['Capacitor'];
+    }
   });
 });

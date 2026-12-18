@@ -44,6 +44,8 @@ export interface SettingsSheetProps {
   readonly snapshot?: TelemetrySnapshot;
   readonly sourceKind: TelemetrySourceKind;
   readonly simulatorScenario: DriveScenario;
+  readonly isFullscreen?: boolean;
+  readonly onToggleFullscreen?: () => void;
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
   readonly onSetOdometerMeters: (meters: number) => void;
   readonly onSetSourceKind: (kind: TelemetrySourceKind, scenario?: DriveScenario) => void;
@@ -132,6 +134,8 @@ export function SettingsSheet({
   snapshot,
   sourceKind,
   simulatorScenario,
+  isFullscreen = false,
+  onToggleFullscreen,
   onUpdateSettings,
   onSetOdometerMeters,
   onSetSourceKind,
@@ -706,6 +710,15 @@ export function SettingsSheet({
             </h3>
 
             {[
+              ...(onToggleFullscreen
+                ? [
+                    {
+                      label: 'Immersive Fullscreen (Hide System Bars)',
+                      checked: isFullscreen,
+                      onToggle: onToggleFullscreen,
+                    },
+                  ]
+                : []),
               {
                 label: 'EGM96 Mean Sea Level (MSL) Altitude',
                 checked: settings.mslCorrectionEnabled,

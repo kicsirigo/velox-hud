@@ -122,10 +122,18 @@
   display: flex;
   flex: 1 1 0%;
   min-height: 0;
+  min-width: 0;
+  height: 100%;
   width: 100%;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
+}
+
+.velox-analog-stage {
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
 }
 
 .velox-speed-stats-portrait {
@@ -137,14 +145,34 @@
 }
 
 .velox-analog-gauge {
-  width: min(320px, calc(100vw - 32px), calc(100dvh - 230px));
-  max-width: 340px;
+  width: min(320px, 100cqw, 100cqh);
+  height: min(320px, 100cqw, 100cqh);
+  max-width: min(320px, 100%);
+  max-height: min(320px, 100%);
+}
+
+.velox-gauge-odo {
+  transform: scale(0.92);
+  transform-origin: center bottom;
+}
+
+@container (max-height: 275px) {
+  .velox-gauge-odo {
+    transform: scale(0.78);
+  }
+}
+
+@container (max-height: 220px) {
+  .velox-gauge-odo {
+    transform: scale(0.64);
+  }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .velox-speed-cockpit {
     display: grid;
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-rows: minmax(0, 1fr);
     align-items: center;
     gap: 1rem;
   }
@@ -155,11 +183,8 @@
 
   .velox-speed-stats-landscape {
     display: flex;
-  }
-
-  .velox-analog-gauge {
-    width: min(300px, calc(100dvh - 132px));
-    max-height: calc(100dvh - 132px);
+    max-height: 100%;
+    overflow: hidden;
   }
 }
 

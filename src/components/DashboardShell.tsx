@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -6,6 +6,8 @@ import {
   Gauge,
   History,
   Map as MapIcon,
+  Maximize2,
+  Minimize2,
   Sliders,
   Volume2,
   VolumeX,
@@ -80,7 +82,28 @@ export function DashboardShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const oledOffset = useOledShift(settings.oledShiftEnabled, settings.theme);
-  useScreenErgonomics(settings.keepAwakeEnabled, settings.orientationLock);
+  const { isFullscreen, setFullscreen, toggleFullscreen } = useScreenErgonomics(
+    settings.keepAwakeEnabled,
+    settings.orientationLock,
+  );
+  const hudPrevFullscreenRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    if (settings.activeView === 'hud') {
+      if (hudPrevFullscreenRef.current === null) {
+        hudPrevFullscreenRef.current = isFullscreen;
+        if (!isFullscreen) {
+          void setFullscreen(true);
+        }
+      }
+    } else if (hudPrevFullscreenRef.current !== null) {
+      const prev = hudPrevFullscreenRef.current;
+      hudPrevFullscreenRef.current = null;
+      if (!prev) {
+        void setFullscreen(false);
+      }
+    }
+  }, [settings.activeView, isFullscreen, setFullscreen]);
 
   const isSim = sourceKind === 'simulator';
   const speedUnitLabel = SPEED_UNIT_LABELS[settings.speedUnit];
@@ -139,7 +162,7 @@ export function DashboardShell() {
       >
         {/* Minimal Cockpit Top Bar */}
         <header
-          className="flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-1.5 sm:px-4"
+          className="flex shrink-0 items-center justify-between gap-1.5 border-b px-2 py-1.5 sm:gap-2 sm:px-4"
           style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
         >
           {/* Left: Signal Status Pill */}
@@ -164,7 +187,7 @@ export function DashboardShell() {
                 type="button"
                 onClick={() => actions.setSpeedDisplayMode('analog')}
                 aria-pressed={settings.speedDisplayMode === 'analog'}
-                className={`min-h-[34px] rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
+                className={`min-h-[34px] rounded-full px-2 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
                   settings.speedDisplayMode === 'analog' ? 'velox-accent-btn' : ''
                 }`}
                 style={
@@ -179,7 +202,7 @@ export function DashboardShell() {
                 type="button"
                 onClick={() => actions.setSpeedDisplayMode('digital')}
                 aria-pressed={settings.speedDisplayMode === 'digital'}
-                className={`min-h-[34px] rounded-full px-2.5 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
+                className={`min-h-[34px] rounded-full px-2 text-[11px] font-semibold transition-colors sm:px-3 sm:text-xs ${
                   settings.speedDisplayMode === 'digital' ? 'velox-accent-btn' : ''
                 }`}
                 style={
@@ -193,8 +216,8 @@ export function DashboardShell() {
             </div>
           )}
 
-          {/* Right: REC Pill + Settings Button */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          {/* Right: REC Pill + Fullscreen Button + Settings Button */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -206,7 +229,7 @@ export function DashboardShell() {
               }}
               aria-label={snapshot.isRecording ? 'Stop trip recording' : 'Start trip recording'}
               aria-pressed={snapshot.isRecording}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-bold velox-elevated velox-tabular"
+              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full px-2 text-[11px] font-bold sm:gap-1.5 sm:px-2.5 sm:text-xs velox-elevated velox-tabular"
               style={{
                 color: snapshot.isRecording ? 'var(--status-alert)' : 'var(--text-primary)',
                 borderColor: snapshot.isRecording ? 'var(--status-alert)' : undefined,
@@ -226,9 +249,27 @@ export function DashboardShell() {
 
             <button
               type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              aria-pressed={isFullscreen}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl sm:min-h-[48px] sm:min-w-[48px] velox-elevated"
+              style={{
+                color: isFullscreen ? 'var(--color-accent)' : 'var(--text-primary)',
+                borderColor: isFullscreen ? 'var(--color-accent)' : undefined,
+              }}
+            >
+              {isFullscreen ? (
+                <Minimize2 size={17} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Maximize2 size={17} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open cockpit settings"
-              className="velox-touch-target inline-flex items-center justify-center rounded-xl velox-elevated"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl sm:min-h-[48px] sm:min-w-[48px] velox-elevated"
               style={{ color: 'var(--text-primary)' }}
             >
               <Sliders size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -316,7 +357,7 @@ export function DashboardShell() {
           {settings.activeView === 'speed' && (
             <div data-testid="speed-cockpit" className="velox-speed-cockpit">
               {/* Hero Speedometer */}
-              <div className="flex w-full min-h-0 flex-1 items-center justify-center">
+              <div className="velox-analog-stage flex h-full w-full min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden">
                 {settings.speedDisplayMode === 'analog' ? (
                   <AnalogGauge
                     speedMs={snapshot.speedMs}
@@ -418,7 +459,7 @@ export function DashboardShell() {
                 ].map((row, idx) => (
                   <div
                     key={row.label}
-                    className={`flex items-baseline justify-between gap-3 py-2.5 ${
+                    className={`flex items-baseline justify-between gap-3 py-1.5 sm:py-2.5 ${
                       idx > 0 ? 'border-t' : ''
                     }`}
                     style={{ borderColor: 'var(--border-subtle)' }}
@@ -565,6 +606,8 @@ export function DashboardShell() {
           snapshot={snapshot}
           sourceKind={sourceKind}
           simulatorScenario={simulatorScenario}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void toggleFullscreen()}
           onUpdateSettings={actions.updateSettings}
           onSetOdometerMeters={actions.setOdometerMeters}
           onSetSourceKind={actions.setSourceKind}
