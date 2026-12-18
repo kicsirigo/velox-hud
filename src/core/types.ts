@@ -194,6 +194,7 @@ export interface BackupPayloadV1 {
 export interface TelemetryCallbacks {
   readonly onGnssFix: (fix: GnssFix) => void;
   readonly onImuSample: (sample: RawImuSample) => void;
+  readonly onCompassHeading?: (headingDeg: number, timestampMs: number) => void;
   readonly onError?: (error: Error) => void;
   readonly onPermissionChange?: (state: PermissionStatusState) => void;
 }

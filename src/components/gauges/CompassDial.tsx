@@ -25,31 +25,54 @@ export function CompassDial({
   onCycleSize,
 }: CompassDialProps) {
   const ringRef = useRef<HTMLDivElement | null>(null);
+  const smoothedHeadingRef = useRef<number>(cumulativeHeadingDeg);
 
   useEffect(() => {
-    let rafId = 0;
-
-    const updateRing = () => {
-      const cumHeading = liveRef?.current
-        ? liveRef.current.cumulativeHeadingDeg
-        : cumulativeHeadingDeg;
-
-      if (ringRef.current) {
-        ringRef.current.style.transform = `rotate(${(-cumHeading).toFixed(1)}deg)`;
-      }
-
-      if (liveRef) {
-        rafId = window.requestAnimationFrame(updateRing);
-      }
-    };
-
-    if (liveRef) {
-      rafId = window.requestAnimationFrame(updateRing);
-      return () => window.cancelAnimationFrame(rafId);
+    if (!liveRef) {
+      return undefined;
     }
 
-    updateRing();
-    return undefined;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let lastFrameMs = 0;
+
+    const updateRing = (nowMs: number) => {
+      const dtSec =
+        lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
+      lastFrameMs = nowMs;
+
+      const targetHeading = liveRef.current ? liveRef.current.cumulativeHeadingDeg : 0;
+
+      if (prefersReduced) {
+        smoothedHeadingRef.current = targetHeading;
+      } else {
+        const alpha = 1 - Math.exp(-12 * dtSec);
+        smoothedHeadingRef.current += (targetHeading - smoothedHeadingRef.current) * alpha;
+      }
+
+      if (ringRef.current) {
+        ringRef.current.style.transform = `rotate(${(-smoothedHeadingRef.current).toFixed(2)}deg)`;
+      }
+
+      rafId = window.requestAnimationFrame(updateRing);
+    };
+
+    rafId = window.requestAnimationFrame(updateRing);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [liveRef]);
+
+  useEffect(() => {
+    if (liveRef) {
+      return;
+    }
+    smoothedHeadingRef.current = cumulativeHeadingDeg;
+    if (ringRef.current) {
+      ringRef.current.style.transform = `rotate(${(-cumulativeHeadingDeg).toFixed(1)}deg)`;
+    }
   }, [liveRef, cumulativeHeadingDeg]);
 
   const normalizedHeading = ((Math.round(headingDeg) % 360) + 360) % 360;
@@ -81,7 +104,7 @@ export function CompassDial({
           ref={ringRef}
           className="h-full w-full"
           style={{
-            transform: `rotate(${(-cumulativeHeadingDeg).toFixed(1)}deg)`,
+            ...(liveRef ? {} : { transform: `rotate(${(-cumulativeHeadingDeg).toFixed(1)}deg)` }),
             willChange: 'transform',
           }}
           aria-hidden="true"

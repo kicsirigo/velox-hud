@@ -10,32 +10,64 @@ export interface InclinometerProps {
 
 export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
   const horizonRef = useRef<HTMLDivElement | null>(null);
+  const smoothedRollRef = useRef(imu.rollDeg);
+  const smoothedPitchRef = useRef(imu.pitchDeg);
 
   useEffect(() => {
-    let rafId = 0;
+    if (!liveRef) {
+      return undefined;
+    }
 
-    const updateHorizon = () => {
-      const roll = liveRef?.current ? liveRef.current.rollDeg : imu.rollDeg;
-      const pitch = liveRef?.current ? liveRef.current.pitchDeg : imu.pitchDeg;
-      const clampedRoll = Math.max(-45, Math.min(45, roll));
-      const clampedPitchPx = Math.max(-28, Math.min(28, pitch * 1.1));
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let lastFrameMs = 0;
+
+    const updateHorizon = (nowMs: number) => {
+      const dtSec =
+        lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
+      lastFrameMs = nowMs;
+
+      const targetRoll = liveRef.current ? liveRef.current.rollDeg : 0;
+      const targetPitch = liveRef.current ? liveRef.current.pitchDeg : 0;
+
+      if (prefersReduced) {
+        smoothedRollRef.current = targetRoll;
+        smoothedPitchRef.current = targetPitch;
+      } else {
+        const alpha = 1 - Math.exp(-12 * dtSec);
+        smoothedRollRef.current += (targetRoll - smoothedRollRef.current) * alpha;
+        smoothedPitchRef.current += (targetPitch - smoothedPitchRef.current) * alpha;
+      }
+
+      const clampedRoll = Math.max(-45, Math.min(45, smoothedRollRef.current));
+      const clampedPitchPx = Math.max(-28, Math.min(28, smoothedPitchRef.current * 1.1));
 
       if (horizonRef.current) {
         horizonRef.current.style.transform = `translate3d(0, ${clampedPitchPx.toFixed(1)}px, 0) rotate(${(-clampedRoll).toFixed(1)}deg)`;
       }
 
-      if (liveRef) {
-        rafId = window.requestAnimationFrame(updateHorizon);
-      }
+      rafId = window.requestAnimationFrame(updateHorizon);
     };
 
-    if (liveRef) {
-      rafId = window.requestAnimationFrame(updateHorizon);
-      return () => window.cancelAnimationFrame(rafId);
-    }
+    rafId = window.requestAnimationFrame(updateHorizon);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [liveRef]);
 
-    updateHorizon();
-    return undefined;
+  useEffect(() => {
+    if (liveRef) {
+      return;
+    }
+    smoothedRollRef.current = imu.rollDeg;
+    smoothedPitchRef.current = imu.pitchDeg;
+    const clampedRoll = Math.max(-45, Math.min(45, imu.rollDeg));
+    const clampedPitchPx = Math.max(-28, Math.min(28, imu.pitchDeg * 1.1));
+    if (horizonRef.current) {
+      horizonRef.current.style.transform = `translate3d(0, ${clampedPitchPx.toFixed(1)}px, 0) rotate(${(-clampedRoll).toFixed(1)}deg)`;
+    }
   }, [liveRef, imu.rollDeg, imu.pitchDeg]);
 
   return (

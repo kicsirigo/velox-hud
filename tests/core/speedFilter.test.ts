@@ -119,4 +119,61 @@ describe('GNSS drift gate, Doppler priority & 1D velocity EKF', () => {
     expect(predicted.speedMs).toBeLessThanOrEqual(state.speedMs + 0.51);
     expect(predicted.speedMs).toBeGreaterThanOrEqual(state.speedMs);
   });
+
+  it('keeps speed at 0 m/s when phone is shaken at ±25 m/s² while stationary (ZUPT gate)', () => {
+    let state = createSpeedFilter();
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 0, timestampMs: 1_000 }));
+    expect(state.speedMs).toBe(0);
+
+    // 2 seconds of vigorous ±25 m/s² shaking at 50 Hz (20 ms steps)
+    for (let i = 1; i <= 100; i += 1) {
+      const accel = i % 2 === 0 ? 25 : -25;
+      state = predictSpeedWithImu(state, accel, 0.02, 1_000 + i * 20, 0);
+    }
+
+    expect(state.speedMs).toBe(0);
+  });
+
+  it('skips IMU speed integration when angular shake rate exceeds 90 deg/s', () => {
+    let state = createSpeedFilter();
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 12, timestampMs: 1_000 }));
+    const beforeSpeed = state.speedMs;
+
+    // 20 frames of +8 m/s² while spinning/shaking phone at 150 deg/s
+    for (let i = 1; i <= 20; i += 1) {
+      state = predictSpeedWithImu(state, 8.0, 0.05, 1_000 + i * 50, 150);
+    }
+
+    expect(state.speedMs).toBe(beforeSpeed);
+  });
+
+  it('converges from 16.7 m/s (60 km/h) to 0 m/s within 2 consecutive zero GNSS fixes', () => {
+    let state = createSpeedFilter();
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 16.7, timestampMs: 1_000 }));
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 16.7, timestampMs: 2_000 }));
+    expect(state.speedMs).toBeGreaterThan(16);
+
+    // First zero fix: drops sharply
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 0, timestampMs: 3_000 }));
+    expect(state.speedMs).toBeLessThan(3);
+
+    // Second consecutive zero fix: snaps cleanly to 0
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 0, timestampMs: 4_000 }));
+    expect(state.speedMs).toBe(0);
+    expect(state.consecutiveZeroFixes).toBe(2);
+  });
+
+  it('does not enter dead_reckoning below 3.0 m/s and decays rapidly to 0 within ~1.5 s', () => {
+    let state = createSpeedFilter();
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 2.0, timestampMs: 1_000 }));
+    state = updateSpeedWithGnss(state, makeFix({ dopplerSpeedMs: 2.0, timestampMs: 2_000 }));
+
+    // Advance past deadReckoningStartMs (2.5 s) + 1.5 s of decay (t = 4_500 -> 6_000)
+    for (let t = 4_600; t <= 6_100; t += 100) {
+      state = predictSpeedWithImu(state, 0, 0.1, t);
+    }
+
+    expect(state.signalState).not.toBe('dead_reckoning');
+    expect(state.speedMs).toBe(0);
+  });
 });

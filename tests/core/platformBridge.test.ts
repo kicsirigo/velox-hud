@@ -117,4 +117,130 @@ describe('platformBridge hardware geolocation', () => {
     expect(mockWatchPosition).not.toHaveBeenCalled();
     await source.stop();
   });
+
+  it('passes minimumUpdateInterval: 250 to Capacitor Geolocation.watchPosition', async () => {
+    (globalThis as Record<string, unknown>)['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+    };
+
+    mockCheckPermissions.mockResolvedValue({ location: 'granted', coarseLocation: 'granted' });
+    mockWatchPosition.mockResolvedValue('cap-watch-2');
+    mockGetCurrentPosition.mockRejectedValue(new Error('timeout'));
+    mockClearWatch.mockResolvedValue(undefined);
+
+    const source = createWebHardwareSource({ enableWakeLock: false });
+    await source.start({
+      onGnssFix: vi.fn(),
+      onImuSample: vi.fn(),
+    });
+
+    await vi.waitFor(() => {
+      expect(mockWatchPosition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          minimumUpdateInterval: 250,
+        }),
+        expect.any(Function),
+      );
+    });
+
+    await source.stop();
+  });
+
+  it('emits onCompassHeading from deviceorientationabsolute with screen orientation compensation and cleans up on stop', async () => {
+    delete (globalThis as Record<string, unknown>)['Capacitor'];
+
+    const onCompassHeading = vi.fn();
+    const source = createWebHardwareSource({ enableWakeLock: false });
+
+    const originalOrientation = window.screen.orientation;
+    Object.defineProperty(window.screen, 'orientation', {
+      configurable: true,
+      value: { angle: 0 },
+    });
+
+    try {
+      await source.start({
+        onGnssFix: vi.fn(),
+        onImuSample: vi.fn(),
+        onCompassHeading,
+      });
+
+      const evtPortrait = new Event('deviceorientationabsolute') as Event & {
+        alpha: number;
+        absolute: boolean;
+      };
+      evtPortrait.alpha = 90;
+      evtPortrait.absolute = true;
+      window.dispatchEvent(evtPortrait);
+
+      expect(onCompassHeading).toHaveBeenLastCalledWith(270, expect.any(Number));
+
+      // Landscape 90° compensation: (270 + 90) % 360 = 0
+      Object.defineProperty(window.screen, 'orientation', {
+        configurable: true,
+        value: { angle: 90 },
+      });
+      const evtLandscape = new Event('deviceorientationabsolute') as Event & {
+        alpha: number;
+        absolute: boolean;
+      };
+      evtLandscape.alpha = 90;
+      evtLandscape.absolute = true;
+      window.dispatchEvent(evtLandscape);
+
+      expect(onCompassHeading).toHaveBeenLastCalledWith(0, expect.any(Number));
+
+      await source.stop();
+      onCompassHeading.mockClear();
+
+      // After stop(), listeners must be removed
+      window.dispatchEvent(evtPortrait);
+      expect(onCompassHeading).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window.screen, 'orientation', {
+        configurable: true,
+        value: originalOrientation,
+      });
+    }
+  });
+
+  it('emits onCompassHeading from fallback deviceorientation webkitCompassHeading', async () => {
+    delete (globalThis as Record<string, unknown>)['Capacitor'];
+
+    const onCompassHeading = vi.fn();
+    const source = createWebHardwareSource({ enableWakeLock: false });
+
+    const originalOrientation = window.screen.orientation;
+    Object.defineProperty(window.screen, 'orientation', {
+      configurable: true,
+      value: { angle: 0 },
+    });
+
+    try {
+      await source.start({
+        onGnssFix: vi.fn(),
+        onImuSample: vi.fn(),
+        onCompassHeading,
+      });
+
+      const iosEvt = new Event('deviceorientation') as Event & {
+        webkitCompassHeading: number;
+      };
+      iosEvt.webkitCompassHeading = 135;
+      window.dispatchEvent(iosEvt);
+
+      expect(onCompassHeading).toHaveBeenLastCalledWith(135, expect.any(Number));
+
+      await source.stop();
+      onCompassHeading.mockClear();
+      window.dispatchEvent(iosEvt);
+      expect(onCompassHeading).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window.screen, 'orientation', {
+        configurable: true,
+        value: originalOrientation,
+      });
+    }
+  });
 });

@@ -19,35 +19,68 @@ export function GForceMeter({
   onResetPeak,
 }: GForceMeterProps) {
   const dotRef = useRef<HTMLDivElement | null>(null);
+  const smoothedXRef = useRef(0);
+  const smoothedYRef = useRef(0);
 
   useEffect(() => {
-    let rafId = 0;
+    if (!liveRef) {
+      return undefined;
+    }
 
-    const updateDot = () => {
-      const latG = liveRef?.current ? liveRef.current.lateralG : imu.lateralG;
-      const lonG = liveRef?.current ? liveRef.current.longitudinalG : imu.longitudinalG;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let lastFrameMs = 0;
+
+    const updateDot = (nowMs: number) => {
+      const dtSec =
+        lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
+      lastFrameMs = nowMs;
+
+      const latG = liveRef.current ? liveRef.current.lateralG : 0;
+      const lonG = liveRef.current ? liveRef.current.longitudinalG : 0;
 
       const mag = Math.hypot(latG, lonG);
       const scale = mag > MAX_G ? MAX_G / mag : 1;
-      const x = (latG * scale / MAX_G) * RADIUS_PX;
-      const y = (-lonG * scale / MAX_G) * RADIUS_PX;
+      const targetX = ((latG * scale) / MAX_G) * RADIUS_PX;
+      const targetY = ((-lonG * scale) / MAX_G) * RADIUS_PX;
+
+      if (prefersReduced) {
+        smoothedXRef.current = targetX;
+        smoothedYRef.current = targetY;
+      } else {
+        const alpha = 1 - Math.exp(-16 * dtSec);
+        smoothedXRef.current += (targetX - smoothedXRef.current) * alpha;
+        smoothedYRef.current += (targetY - smoothedYRef.current) * alpha;
+      }
 
       if (dotRef.current) {
-        dotRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        dotRef.current.style.transform = `translate3d(${smoothedXRef.current.toFixed(1)}px, ${smoothedYRef.current.toFixed(1)}px, 0)`;
       }
 
-      if (liveRef) {
-        rafId = window.requestAnimationFrame(updateDot);
-      }
+      rafId = window.requestAnimationFrame(updateDot);
     };
 
-    if (liveRef) {
-      rafId = window.requestAnimationFrame(updateDot);
-      return () => window.cancelAnimationFrame(rafId);
-    }
+    rafId = window.requestAnimationFrame(updateDot);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [liveRef]);
 
-    updateDot();
-    return undefined;
+  useEffect(() => {
+    if (liveRef) {
+      return;
+    }
+    const mag = Math.hypot(imu.lateralG, imu.longitudinalG);
+    const scale = mag > MAX_G ? MAX_G / mag : 1;
+    const x = ((imu.lateralG * scale) / MAX_G) * RADIUS_PX;
+    const y = ((-imu.longitudinalG * scale) / MAX_G) * RADIUS_PX;
+    smoothedXRef.current = x;
+    smoothedYRef.current = y;
+    if (dotRef.current) {
+      dotRef.current.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    }
   }, [liveRef, imu.lateralG, imu.longitudinalG]);
 
   return (

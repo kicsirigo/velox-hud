@@ -127,42 +127,57 @@ export function AnalogGauge({
     return items;
   }, [speedScale, dialFace]);
 
-  // 60fps rAF loop mutating GPU transform on the needle wrapper div
+  // Continuous 60/120fps rAF loop mutating GPU transform on the needle wrapper div
   useEffect(() => {
+    if (!liveRef) {
+      return undefined;
+    }
+
     const prefersReduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
+    let lastFrameMs = 0;
 
-    const updateNeedle = () => {
-      const currentSpeedMs = liveRef?.current ? liveRef.current.speedMs : speedMs;
+    const updateNeedle = (nowMs: number) => {
+      const dtSec =
+        lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000)) : 1 / 60;
+      lastFrameMs = nowMs;
+
+      const currentSpeedMs = liveRef.current ? liveRef.current.speedMs : 0;
       const converted = convertSpeed(currentSpeedMs, speedUnit);
       const targetAngle = valueToAngle(converted, speedScale);
 
       if (prefersReduced) {
         smoothedAngleRef.current = targetAngle;
       } else {
-        smoothedAngleRef.current += (targetAngle - smoothedAngleRef.current) * 0.22;
+        const alpha = 1 - Math.exp(-14 * dtSec);
+        smoothedAngleRef.current += (targetAngle - smoothedAngleRef.current) * alpha;
       }
 
       if (needleWrapperRef.current) {
         needleWrapperRef.current.style.transform = `rotate(${smoothedAngleRef.current.toFixed(2)}deg)`;
       }
 
-      if (liveRef) {
-        rafId = window.requestAnimationFrame(updateNeedle);
-      }
+      rafId = window.requestAnimationFrame(updateNeedle);
     };
 
-    if (liveRef) {
-      rafId = window.requestAnimationFrame(updateNeedle);
-      return () => window.cancelAnimationFrame(rafId);
-    }
+    rafId = window.requestAnimationFrame(updateNeedle);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [liveRef, speedUnit, speedScale]);
 
-    updateNeedle();
-    return undefined;
+  // Static prop fallback when liveRef is not provided
+  useEffect(() => {
+    if (liveRef) {
+      return;
+    }
+    const targetAngle = valueToAngle(convertSpeed(speedMs, speedUnit), speedScale);
+    smoothedAngleRef.current = targetAngle;
+    if (needleWrapperRef.current) {
+      needleWrapperRef.current.style.transform = `rotate(${targetAngle.toFixed(2)}deg)`;
+    }
   }, [liveRef, speedMs, speedUnit, speedScale]);
 
   const initialAngle = valueToAngle(displaySpeed, speedScale);
@@ -309,7 +324,7 @@ export function AnalogGauge({
         data-testid="analog-needle-wrapper"
         className="pointer-events-none absolute inset-0 flex items-center justify-center"
         style={{
-          transform: `rotate(${initialAngle.toFixed(2)}deg)`,
+          ...(liveRef ? {} : { transform: `rotate(${initialAngle.toFixed(2)}deg)` }),
           willChange: 'transform',
         }}
         aria-hidden="true"

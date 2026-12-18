@@ -195,6 +195,50 @@ async function ensureCapacitorLocationPermission(): Promise<boolean> {
   }
 }
 
+interface DeviceOrientationEventLike extends Event {
+  readonly alpha?: number | null;
+  readonly absolute?: boolean;
+  readonly webkitCompassHeading?: number;
+}
+
+function getScreenOrientationAngleDeg(): number {
+  if (typeof window === 'undefined') {
+    return 0;
+  }
+  const angle = window.screen?.orientation?.angle;
+  if (typeof angle === 'number' && Number.isFinite(angle)) {
+    return angle;
+  }
+  return 0;
+}
+
+function normalizeHeadingDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function extractCompassHeadingDeg(
+  event: DeviceOrientationEventLike,
+  isAbsoluteEvent: boolean,
+): number | null {
+  if (
+    typeof event.webkitCompassHeading === 'number' &&
+    Number.isFinite(event.webkitCompassHeading)
+  ) {
+    return normalizeHeadingDeg(event.webkitCompassHeading + getScreenOrientationAngleDeg());
+  }
+
+  const hasAbsoluteAlpha =
+    (isAbsoluteEvent || event.absolute === true) &&
+    typeof event.alpha === 'number' &&
+    Number.isFinite(event.alpha);
+
+  if (hasAbsoluteAlpha && typeof event.alpha === 'number') {
+    return normalizeHeadingDeg(360 - event.alpha + getScreenOrientationAngleDeg());
+  }
+
+  return null;
+}
+
 /**
  * Create a hardware TelemetrySource backed by Capacitor Geolocation on native
  * Android/iOS runtimes and Web Geolocation (enableHighAccuracy) in browsers,
@@ -210,6 +254,9 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
   let active = false;
   let activeCallbacks: TelemetryCallbacks | null = null;
   let motionListener: ((event: DeviceMotionEvent) => void) | null = null;
+  let absoluteOrientationListener: ((event: Event) => void) | null = null;
+  let orientationListener: ((event: Event) => void) | null = null;
+  let receivedAbsoluteOrientation = false;
   let visibilityListener: (() => void) | null = null;
 
   async function requestAndHoldWakeLock(): Promise<void> {
@@ -264,7 +311,7 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
             timeout: highAccuracyTimeoutMs,
             maximumAge: 0,
             interval: 1000,
-            minimumUpdateInterval: 500,
+            minimumUpdateInterval: 250,
           },
           (position: Position | null, err?: unknown) => {
             if (!active) {
@@ -458,6 +505,26 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
           callbacks.onImuSample(sample);
         };
         window.addEventListener('devicemotion', motionListener);
+
+        receivedAbsoluteOrientation = false;
+        absoluteOrientationListener = (event: Event) => {
+          const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, true);
+          if (heading !== null) {
+            receivedAbsoluteOrientation = true;
+            callbacks.onCompassHeading?.(heading, Date.now());
+          }
+        };
+        orientationListener = (event: Event) => {
+          if (receivedAbsoluteOrientation) {
+            return;
+          }
+          const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, false);
+          if (heading !== null) {
+            callbacks.onCompassHeading?.(heading, Date.now());
+          }
+        };
+        window.addEventListener('deviceorientationabsolute', absoluteOrientationListener);
+        window.addEventListener('deviceorientation', orientationListener);
       }
 
       if (enableWakeLock) {
@@ -496,6 +563,17 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
         window.removeEventListener('devicemotion', motionListener);
         motionListener = null;
       }
+
+      if (absoluteOrientationListener !== null && typeof window !== 'undefined') {
+        window.removeEventListener('deviceorientationabsolute', absoluteOrientationListener);
+        absoluteOrientationListener = null;
+      }
+
+      if (orientationListener !== null && typeof window !== 'undefined') {
+        window.removeEventListener('deviceorientation', orientationListener);
+        orientationListener = null;
+      }
+      receivedAbsoluteOrientation = false;
 
       if (visibilityListener !== null && typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', visibilityListener);

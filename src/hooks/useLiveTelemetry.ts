@@ -39,8 +39,11 @@ import type {
   TripRecord,
 } from '../core/types';
 
-const UI_COMMIT_INTERVAL_MS = 100; // 10 Hz throttled React state commits
+const UI_COMMIT_INTERVAL_MS = 50; // 20 Hz throttled React state commits
 const MAX_LIVE_TRACK_POINTS = 1500;
+const GNSS_HEADING_MIN_SPEED_MS = 3.0;
+const GNSS_HEADING_FRESH_MS = 3_000;
+const COMPASS_LPF_ALPHA = 0.25;
 
 function generateTripId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -146,6 +149,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
   const tripAccRef = useRef(createTripAccumulator(settings.odometerMeters));
   const speedAlertRef = useRef(createSpeedAlertState());
   const cumulativeHeadingRef = useRef(0);
+  const lastGnssHeadingTimestampMsRef = useRef<number | null>(null);
+  const hasCompassSampleRef = useRef(false);
   const lastAltitudeEllipRef = useRef<number | null>(null);
   const lastAltitudeMslRef = useRef<number | null>(null);
   const lastLatRef = useRef<number | null>(null);
@@ -208,10 +213,12 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
     lastOverspeedRef.current = alert.isOverspeed;
     lastCommittedRecordingRef.current = isRecordingRef.current;
 
+    const normalizedHeading = ((cumulativeHeadingRef.current % 360) + 360) % 360;
+
     setSnapshot({
       speedMs: sf.speedMs,
       rawSpeedMs: sf.rawSpeedMs,
-      headingDeg: sf.headingDeg,
+      headingDeg: normalizedHeading,
       cumulativeHeadingDeg: cumulativeHeadingRef.current,
       latitude: lastLatRef.current,
       longitude: lastLonRef.current,
@@ -262,10 +269,18 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
             ? ellipsoidalToMsl(fix.altitudeMeters, fix.latitude, fix.longitude)
             : null;
 
-        cumulativeHeadingRef.current = shortestArcStep(
-          cumulativeHeadingRef.current,
-          nextSf.headingDeg,
-        );
+        if (nextSf.speedMs >= GNSS_HEADING_MIN_SPEED_MS) {
+          lastGnssHeadingTimestampMsRef.current = fix.timestampMs;
+          cumulativeHeadingRef.current = shortestArcStep(
+            cumulativeHeadingRef.current,
+            nextSf.headingDeg,
+          );
+        } else if (!hasCompassSampleRef.current) {
+          cumulativeHeadingRef.current = shortestArcStep(
+            cumulativeHeadingRef.current,
+            nextSf.headingDeg,
+          );
+        }
 
         const prevOdo = tripAccRef.current.odometerMeters;
         tripAccRef.current = accumulateTripFix(tripAccRef.current, {
@@ -353,11 +368,13 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
       if (prevTs !== null && sample.timestampMs > prevTs) {
         const dtSec = (sample.timestampMs - prevTs) / 1000;
         const aLongMs2 = nextImu.dynamics.longitudinalG * STANDARD_GRAVITY_MS2;
+        const gyroMagDegSec = Math.hypot(sample.gx ?? 0, sample.gy ?? 0, sample.gz ?? 0);
         speedFilterRef.current = predictSpeedWithImu(
           speedFilterRef.current,
           aLongMs2,
           dtSec,
           sample.timestampMs,
+          gyroMagDegSec,
         );
 
         const alertRes = evaluateSpeedAlert(
@@ -374,6 +391,35 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
       }
 
       commitSnapshot(sample.timestampMs);
+    },
+    [commitSnapshot],
+  );
+
+  const handleCompassHeading = useCallback(
+    (headingDeg: number, timestampMs: number) => {
+      if (!Number.isFinite(headingDeg) || !Number.isFinite(timestampMs)) {
+        return;
+      }
+
+      const sf = speedFilterRef.current;
+      const gnssHeadingFresh =
+        lastGnssHeadingTimestampMsRef.current !== null &&
+        timestampMs - lastGnssHeadingTimestampMsRef.current <= GNSS_HEADING_FRESH_MS;
+      const preferGnss = sf.speedMs >= GNSS_HEADING_MIN_SPEED_MS && gnssHeadingFresh;
+
+      if (!preferGnss) {
+        const target = shortestArcStep(cumulativeHeadingRef.current, headingDeg);
+        if (!hasCompassSampleRef.current) {
+          cumulativeHeadingRef.current = target;
+        } else {
+          cumulativeHeadingRef.current =
+            cumulativeHeadingRef.current +
+            (target - cumulativeHeadingRef.current) * COMPASS_LPF_ALPHA;
+        }
+      }
+
+      hasCompassSampleRef.current = true;
+      commitSnapshot(timestampMs);
     },
     [commitSnapshot],
   );
@@ -397,6 +443,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
     // Reset filter on source switch so simulator/hardware don't bleed into each other
     speedFilterRef.current = createSpeedFilter();
     speedAlertRef.current = createSpeedAlertState();
+    hasCompassSampleRef.current = false;
+    lastGnssHeadingTimestampMsRef.current = null;
     liveTrackRef.current = [];
     setLiveTrackPoints([]);
 
@@ -404,6 +452,7 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
       source.start({
         onGnssFix: handleGnssFix,
         onImuSample: handleImuSample,
+        onCompassHeading: handleCompassHeading,
         onError: (err) => setSourceError(err.message),
         onPermissionChange: (state) => setPermissionState(state),
       }),
@@ -417,7 +466,14 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
         activeSourceRef.current = null;
       }
     };
-  }, [sourceKind, simulatorScenario, customSource, handleGnssFix, handleImuSample]);
+  }, [
+    sourceKind,
+    simulatorScenario,
+    customSource,
+    handleGnssFix,
+    handleImuSample,
+    handleCompassHeading,
+  ]);
 
   const calibrateImu = useCallback(() => {
     imuRef.current = calibrateImuTare(imuRef.current);

@@ -27,6 +27,10 @@ export interface SpeedFilterState {
   readonly lastFixTimestampMs: number | null;
   readonly lastPredictTimestampMs: number | null;
   readonly rejectedFixCount: number;
+  readonly lastGnssSpeedMs: number;
+  readonly consecutiveZeroFixes: number;
+  readonly filteredAccelMs2: number;
+  readonly hasImuAccel: boolean;
 }
 
 const DEFAULT_CONFIG: SpeedFilterConfig = {
@@ -46,6 +50,15 @@ const DEFAULT_CONFIG: SpeedFilterConfig = {
 
 const INITIAL_VARIANCE = 4.0;
 const ZERO_SNAP_THRESHOLD_MS = 0.15;
+const ZUPT_MIN_GNSS_SPEED_MS = 1.5;
+const SHAKE_GYRO_THRESHOLD_DEG_SEC = 90;
+const ACCEL_LPF_TAU_SEC = 0.25;
+const MIN_VEHICLE_ACCEL_MS2 = -11;
+const MAX_VEHICLE_ACCEL_MS2 = 9;
+const ZERO_FIX_MEASUREMENT_VARIANCE = 0.08;
+const ZERO_CONVERGE_SNAP_MS = 0.4;
+const DEAD_RECKONING_MIN_GNSS_SPEED_MS = 3.0;
+const LOW_SPEED_DECAY_RATE = 1.8;
 
 export function createSpeedFilter(config?: Partial<SpeedFilterConfig>): SpeedFilterState {
   return {
@@ -59,20 +72,31 @@ export function createSpeedFilter(config?: Partial<SpeedFilterConfig>): SpeedFil
     lastFixTimestampMs: null,
     lastPredictTimestampMs: null,
     rejectedFixCount: 0,
+    lastGnssSpeedMs: 0,
+    consecutiveZeroFixes: 0,
+    filteredAccelMs2: 0,
+    hasImuAccel: false,
   };
 }
 
 /**
- * 1D Velocity EKF IMU prediction step with dt clamping (<= 0.25s) and
- * tunnel dead-reckoning decay (2.5s..15s) / expiry (>15s).
+ * 1D Velocity EKF IMU prediction step with ZUPT stationary & angular-shake gate,
+ * LPF + vehicle accel bounds, dt clamping (<= 0.25s), and realistic tunnel
+ * dead-reckoning decay (2.5s..15s) / expiry (>15s).
  */
 export function predictSpeedWithImu(
   state: SpeedFilterState,
   longitudinalAccelMs2: number,
   dtSec: number,
   nowMs: number,
+  gyroMagDegSec = 0,
 ): SpeedFilterState {
-  if (!Number.isFinite(longitudinalAccelMs2) || !Number.isFinite(dtSec) || !Number.isFinite(nowMs)) {
+  if (
+    !Number.isFinite(longitudinalAccelMs2) ||
+    !Number.isFinite(dtSec) ||
+    !Number.isFinite(nowMs) ||
+    !Number.isFinite(gyroMagDegSec)
+  ) {
     return state;
   }
 
@@ -81,6 +105,8 @@ export function predictSpeedWithImu(
       ...state,
       speedMs: 0,
       signalState: 'lost',
+      filteredAccelMs2: 0,
+      hasImuAccel: false,
       lastPredictTimestampMs: nowMs,
     };
   }
@@ -94,20 +120,54 @@ export function predictSpeedWithImu(
       speedMs: 0,
       variance: INITIAL_VARIANCE,
       signalState: 'lost',
+      filteredAccelMs2: 0,
+      hasImuAccel: false,
       lastPredictTimestampMs: nowMs,
     };
   }
 
   const clampedDt = Math.min(config.maxDtSec, Math.max(config.minDtSec, dtSec));
-  let vPred = Math.max(0, state.speedMs + longitudinalAccelMs2 * clampedDt);
+  const isStationaryZupt = state.lastGnssSpeedMs < ZUPT_MIN_GNSS_SPEED_MS;
+  const isAngularShake = Math.abs(gyroMagDegSec) > SHAKE_GYRO_THRESHOLD_DEG_SEC;
+
+  let vPred = state.speedMs;
+  let nextFilteredAccel = state.filteredAccelMs2;
+  let nextHasImuAccel = state.hasImuAccel;
+
+  if (isStationaryZupt) {
+    nextFilteredAccel = 0;
+    nextHasImuAccel = false;
+  } else if (!isAngularShake) {
+    const clampedAccel = Math.max(
+      MIN_VEHICLE_ACCEL_MS2,
+      Math.min(MAX_VEHICLE_ACCEL_MS2, longitudinalAccelMs2),
+    );
+    if (!state.hasImuAccel) {
+      nextFilteredAccel = clampedAccel;
+      nextHasImuAccel = true;
+    } else {
+      const alpha = clampedDt / (ACCEL_LPF_TAU_SEC + clampedDt);
+      nextFilteredAccel = state.filteredAccelMs2 + alpha * (clampedAccel - state.filteredAccelMs2);
+    }
+    vPred = Math.max(0, state.speedMs + nextFilteredAccel * clampedDt);
+  }
+
   const pPred = state.variance + config.processNoiseQ * clampedDt;
 
   let signalState = state.signalState;
   if (gnssAgeMs > config.deadReckoningStartMs) {
-    signalState = 'dead_reckoning';
-    vPred *= Math.exp(-config.deadReckoningDecayRate * clampedDt);
-    if (vPred < ZERO_SNAP_THRESHOLD_MS) {
-      vPred = 0;
+    if (state.lastGnssSpeedMs >= DEAD_RECKONING_MIN_GNSS_SPEED_MS) {
+      signalState = 'dead_reckoning';
+      vPred *= Math.exp(-config.deadReckoningDecayRate * clampedDt);
+      if (vPred < ZERO_SNAP_THRESHOLD_MS) {
+        vPred = 0;
+      }
+    } else {
+      vPred *= Math.exp(-LOW_SPEED_DECAY_RATE * clampedDt);
+      if (vPred < ZERO_SNAP_THRESHOLD_MS) {
+        vPred = 0;
+      }
+      signalState = vPred === 0 ? 'lost' : 'weak';
     }
   }
 
@@ -116,6 +176,8 @@ export function predictSpeedWithImu(
     speedMs: vPred,
     variance: pPred,
     signalState,
+    filteredAccelMs2: nextFilteredAccel,
+    hasImuAccel: nextHasImuAccel,
     lastPredictTimestampMs: nowMs,
   };
 }
@@ -196,6 +258,11 @@ export function updateSpeedWithGnss(state: SpeedFilterState, fix: GnssFix): Spee
     rMeas = config.positionDeltaVariance;
   }
 
+  const consecutiveZeroFixes = z === 0 ? state.consecutiveZeroFixes + 1 : 0;
+  if (z === 0) {
+    rMeas = ZERO_FIX_MEASUREMENT_VARIANCE;
+  }
+
   let pPred = state.variance;
   if (state.lastFixTimestampMs !== null) {
     const refTime = state.lastPredictTimestampMs ?? state.lastFixTimestampMs;
@@ -207,7 +274,7 @@ export function updateSpeedWithGnss(state: SpeedFilterState, fix: GnssFix): Spee
   let nextSpeed = Math.max(0, state.speedMs + kalmanGain * (z - state.speedMs));
   const nextVariance = (1 - kalmanGain) * pPred;
 
-  if (z === 0 && nextSpeed < ZERO_SNAP_THRESHOLD_MS) {
+  if (z === 0 && (consecutiveZeroFixes >= 2 || nextSpeed < ZERO_CONVERGE_SNAP_MS)) {
     nextSpeed = 0;
   }
 
@@ -227,6 +294,8 @@ export function updateSpeedWithGnss(state: SpeedFilterState, fix: GnssFix): Spee
     );
   }
 
+  const resetAccel = z === 0 && nextSpeed === 0;
+
   return {
     ...state,
     speedMs: nextSpeed,
@@ -237,5 +306,9 @@ export function updateSpeedWithGnss(state: SpeedFilterState, fix: GnssFix): Spee
     lastAcceptedFix: fix,
     lastFixTimestampMs: fix.timestampMs,
     lastPredictTimestampMs: fix.timestampMs,
+    lastGnssSpeedMs: z,
+    consecutiveZeroFixes,
+    filteredAccelMs2: resetAccel ? 0 : state.filteredAccelMs2,
+    hasImuAccel: resetAccel ? false : state.hasImuAccel,
   };
 }
