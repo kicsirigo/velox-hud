@@ -33,7 +33,8 @@ export type FontMode = 'sans' | 'technical' | 'lcd';
 export type DialFace = 'chrono' | 'motorsport' | 'minimal';
 export type NeedleStyle = 'blade' | 'neon' | 'halo';
 export type SpeedScale = 40 | 120 | 220 | 320 | 450;
-export type DashboardView = 'analog' | 'digital' | 'hud' | 'map' | 'trips';
+export type DashboardView = 'speed' | 'hud' | 'dynamics' | 'map' | 'trips';
+export type SpeedDisplayMode = 'analog' | 'digital';
 export type SignalState = 'locked' | 'weak' | 'dead_reckoning' | 'lost';
 export type OrientationLock = 'auto' | 'portrait' | 'landscape';
 export type CardinalSize = 'sm' | 'md' | 'lg';
@@ -49,6 +50,8 @@ export interface GnssFix {
   readonly headingDeg: number | null;
   readonly altitudeMeters: number | null;
   readonly altitudeAccuracyMeters: number | null;
+  readonly satellitesUsed?: number | null;
+  readonly satellitesVisible?: number | null;
   readonly timestampMs: number;
 }
 
@@ -90,6 +93,8 @@ export interface TelemetrySnapshot {
   readonly accuracyMeters: number | null;
   readonly altitudeEllipsoidalMeters: number | null;
   readonly altitudeMslMeters: number | null;
+  readonly satellitesUsed?: number | null;
+  readonly satellitesVisible?: number | null;
   readonly signalState: SignalState;
   readonly tripDistanceMeters: number;
   readonly odometerMeters: number;
@@ -179,6 +184,7 @@ export interface AppSettings {
   readonly compassSize: CardinalSize;
   readonly odometerMeters: number;
   readonly activeView: DashboardView;
+  readonly speedDisplayMode: SpeedDisplayMode;
 }
 
 export interface BackupPayloadV1 {

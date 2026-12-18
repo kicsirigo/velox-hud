@@ -3,6 +3,7 @@ import { FlipHorizontal2, LogOut } from 'lucide-react';
 import { bearingToCardinal } from '../../core/geo/distance';
 import {
   convertSpeed,
+  DISTANCE_UNIT_LABELS,
   formatDistance,
   formatSpeed,
   SPEED_UNIT_LABELS,
@@ -45,7 +46,7 @@ export function HudView({
   const speedText = formatSpeed(speedMs, speedUnit, 0);
   const unitLabel = SPEED_UNIT_LABELS[speedUnit];
   const cardinal = bearingToCardinal(headingDeg, 8);
-  const tripText = formatDistance(tripDistanceMeters, distanceUnit, 1);
+  const tripText = `${formatDistance(tripDistanceMeters, distanceUnit, 1)} ${DISTANCE_UNIT_LABELS[distanceUnit]}`;
 
   const primaryColor = isOverspeed ? '#EF4444' : 'var(--color-accent)';
   const fontClass = fontMode === 'technical' ? 'velox-font-technical' : 'velox-font-sans';
@@ -71,7 +72,7 @@ export function HudView({
         }`}
       >
         <div
-          className={`max-w-full text-[clamp(5.5rem,24vw,12rem)] font-black leading-none tracking-tighter velox-tabular ${fontClass}`}
+          className={`max-w-full text-[clamp(7.5rem,36vw,15rem)] font-black leading-none tracking-tighter velox-tabular ${fontClass}`}
           style={{ color: primaryColor }}
         >
           {speedText}

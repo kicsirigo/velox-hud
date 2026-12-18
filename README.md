@@ -25,18 +25,19 @@ VeloxHUD is a lightweight, zero-tracking mobile telemetry application built with
   - **Built-In Physics Drive Simulator:** Deterministic `scenic`, `highway`, and `tunnel_test` scenarios for indoor testing and verification without GPS hardware.
   - **Screenshot Share:** One-tap Canvas telemetry summary card via Web Share API or PNG download.
   - **Side-by-Side Android APKs:** Release (`io.veloxhud.app`) and Debug (`io.veloxhud.app.debug`) install cleanly side by side on the same Android device.
+  - **Pure Offline Hardware GPS (Android):** Android builds use `DirectGnssPlugin` (`LocationManager.GPS_PROVIDER` + `GnssStatus`) for direct satellite GPS fixes without Google Play Services or Wi-Fi location prompts.
 
 ---
 
 ## Screenshots
 
-| Analog Cockpit (OLED Dark) | Digital Speedometer | Windshield HUD (Mirrored) |
+| Analog Cockpit (OLED Dark) | Digital Speedometer | Dynamics (G-Force & Inclination) |
 | :---: | :---: | :---: |
-| ![Analog Cockpit OLED Dark](docs/screenshots/analog-dark.png) | ![Digital Speedometer OLED Dark](docs/screenshots/digital-dark.png) | ![Windshield HUD Mirrored](docs/screenshots/hud-mode.png) |
+| ![Analog Cockpit OLED Dark](docs/screenshots/analog-dark.png) | ![Digital Speedometer OLED Dark](docs/screenshots/digital-dark.png) | ![Dynamics G-Force and Inclinometer](docs/screenshots/dynamics-dark.png) |
 
-| Live Map & Locate Me | Daylight High-Contrast | Landscape Cluster |
-| :---: | :---: | :---: |
-| ![Live Map View](docs/screenshots/live-map.png) | ![Daylight High-Contrast Theme](docs/screenshots/daylight-light.png) | ![Landscape Cockpit Cluster](docs/screenshots/landscape.png) |
+| Windshield HUD (Mirrored) | Live Map & Locate Me | Daylight High-Contrast | Landscape Cluster |
+| :---: | :---: | :---: | :---: |
+| ![Windshield HUD Mirrored](docs/screenshots/hud-mode.png) | ![Live Map View](docs/screenshots/live-map.png) | ![Daylight High-Contrast Theme](docs/screenshots/daylight-light.png) | ![Landscape Cockpit Cluster](docs/screenshots/landscape.png) |
 
 ---
 

@@ -3,12 +3,11 @@ import {
   Crosshair,
   LocateFixed,
   MapPin,
-  Navigation,
   Trash2,
   WifiOff,
 } from 'lucide-react';
 import { vincentyDistanceMeters } from '../../core/geo/distance';
-import { formatDistance } from '../../core/telemetry/units';
+import { DISTANCE_UNIT_LABELS, formatDistance } from '../../core/telemetry/units';
 import type {
   DistanceUnit,
   ParkingSpot,
@@ -312,26 +311,33 @@ export function LiveMapView({
 
   const isDenied = permissionState === 'denied';
   const isUnsupported = permissionState === 'unsupported';
+  const distUnitLabel = DISTANCE_UNIT_LABELS[distanceUnit];
+  const parkingDistanceLabel =
+    distanceToParkingMeters !== null
+      ? distanceToParkingMeters < 1000 && distanceUnit === 'km'
+        ? `${Math.round(distanceToParkingMeters)} m`
+        : `${formatDistance(distanceToParkingMeters, distanceUnit, 2)} ${distUnitLabel}`
+      : null;
 
   return (
-    <div className="flex h-full min-h-[380px] w-full min-w-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
       {(isOffline || tileError) && (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium velox-elevated"
+          className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium velox-elevated"
           style={{ color: 'var(--status-warn)' }}
         >
-          <WifiOff size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-          <span>
-            Map tiles unavailable offline. Core GNSS speedometer, track logging, and parking coordinates remain fully active.
+          <WifiOff size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">
+            Map tiles unavailable offline. Core GNSS speedometer &amp; track logging remain active.
           </span>
         </div>
       )}
 
-      {/* Map Stage with Touch Isolation & Geolocation Overlays */}
+      {/* Full-Bleed Map Stage with Touch Isolation & Floating Overlays */}
       <div
-        className="relative min-h-[300px] flex-1 overflow-hidden rounded-2xl border touch-none overscroll-none"
+        className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border touch-none overscroll-none"
         style={{
           borderColor: 'var(--border-subtle)',
           backgroundColor: 'var(--bg-surface)',
@@ -421,7 +427,63 @@ export function LiveMapView({
           )}
         </div>
 
-        {/* Bottom-Right Accessible Locate Me / Follow GPS Button (>= 48x48px) */}
+        {/* Bottom-Left Floating Translucent Parking Pin Pill (clears OSM attribution) */}
+        <div
+          data-testid="map-parking-pill"
+          className="absolute bottom-10 left-3 z-[1000] flex max-w-[calc(100%-5.5rem)] items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold shadow-lg backdrop-blur-md"
+          style={{
+            backgroundColor: 'rgba(10, 10, 14, 0.84)',
+            borderColor: 'var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          {parkingSpot ? (
+            <>
+              <MapPin
+                size={14}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="ml-1 shrink-0"
+                style={{ color: 'var(--status-lock)' }}
+              />
+              <span className="truncate velox-tabular">
+                {parkingDistanceLabel ? `Car: ${parkingDistanceLabel}` : 'Car Pinned'}
+              </span>
+              <span aria-hidden="true" style={{ color: 'var(--text-secondary)' }}>
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={() => void onClearParking()}
+                aria-label="Clear saved parking pin"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold transition-colors"
+                style={{ color: 'var(--status-alert)' }}
+              >
+                <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void onSaveParking()}
+              disabled={!hasFix}
+              aria-label="Save current location as parking pin"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors disabled:opacity-45"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <MapPin
+                size={14}
+                strokeWidth={2}
+                aria-hidden="true"
+                style={{ color: 'var(--color-accent)' }}
+              />
+              <span>Pin Car</span>
+            </button>
+          )}
+        </div>
+
+        {/* Bottom-Right Accessible Locate Me / Follow GPS Button (>= 48x48px, clears OSM attribution) */}
         <button
           type="button"
           onClick={() => void handleLocateMe()}
@@ -430,7 +492,7 @@ export function LiveMapView({
           }
           aria-pressed={following}
           title={following ? 'Following GPS' : 'Locate Me'}
-          className={`velox-touch-target absolute bottom-3 right-3 z-[1000] inline-flex items-center justify-center rounded-xl border shadow-lg transition-colors ${
+          className={`velox-touch-target absolute bottom-10 right-3 z-[1000] inline-flex items-center justify-center rounded-xl border shadow-lg transition-colors ${
             following && hasFix ? 'velox-accent-btn' : 'velox-elevated'
           }`}
           style={
@@ -458,55 +520,6 @@ export function LiveMapView({
             />
           )}
         </button>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3 velox-surface">
-        <div className="flex min-w-0 items-center gap-2 text-xs">
-          <Navigation
-            size={16}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="shrink-0"
-            style={{ color: 'var(--color-accent)' }}
-          />
-          <div className="min-w-0">
-            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              {parkingSpot ? 'Parking Pin Saved' : 'No Parking Pin'}
-            </div>
-            <div className="truncate velox-tabular" style={{ color: 'var(--text-secondary)' }}>
-              {distanceToParkingMeters !== null
-                ? `${formatDistance(distanceToParkingMeters, distanceUnit, 2)} from car`
-                : parkingSpot
-                  ? `${parkingSpot.latitude.toFixed(5)}, ${parkingSpot.longitude.toFixed(5)}`
-                  : 'Save current GNSS coordinates to mark your car'}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void onSaveParking()}
-            disabled={!hasFix}
-            aria-label="Save current location as parking pin"
-            className="velox-touch-target inline-flex items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold velox-accent-btn disabled:opacity-45"
-          >
-            <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>Pin Car</span>
-          </button>
-
-          {parkingSpot && (
-            <button
-              type="button"
-              onClick={() => void onClearParking()}
-              aria-label="Clear saved parking pin"
-              className="velox-touch-target inline-flex items-center justify-center rounded-xl velox-elevated"
-              style={{ color: 'var(--status-alert)' }}
-            >
-              <Trash2 size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

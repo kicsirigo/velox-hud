@@ -10,6 +10,7 @@ import type {
   FontMode,
   NeedleStyle,
   OrientationLock,
+  SpeedDisplayMode,
   SpeedScale,
   SpeedUnit,
   ThemeMode,
@@ -40,7 +41,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   digitalZoomMode: false,
   compassSize: 'md',
   odometerMeters: 0,
-  activeView: 'analog',
+  activeView: 'speed',
+  speedDisplayMode: 'analog',
 };
 
 const SPEED_UNITS: readonly SpeedUnit[] = ['kmh', 'mph', 'knots'];
@@ -67,7 +69,8 @@ const NEEDLE_STYLES: readonly NeedleStyle[] = ['blade', 'neon', 'halo'];
 const SPEED_SCALES: readonly SpeedScale[] = [40, 120, 220, 320, 450];
 const ORIENTATION_LOCKS: readonly OrientationLock[] = ['auto', 'portrait', 'landscape'];
 const CARDINAL_SIZES: readonly CardinalSize[] = ['sm', 'md', 'lg'];
-const DASHBOARD_VIEWS: readonly DashboardView[] = ['analog', 'digital', 'hud', 'map', 'trips'];
+const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'hud', 'dynamics', 'map', 'trips'];
+const SPEED_DISPLAY_MODES: readonly SpeedDisplayMode[] = ['analog', 'digital'];
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -138,6 +141,26 @@ function readHexColorOrFallback(
 export function sanitizeSettings(raw: unknown): AppSettings {
   if (!isPlainObject(raw)) {
     return { ...DEFAULT_SETTINGS };
+  }
+
+  const rawActiveView = raw['activeView'];
+  let activeView: DashboardView;
+  let speedDisplayMode: SpeedDisplayMode;
+
+  if (rawActiveView === 'analog') {
+    activeView = 'speed';
+    speedDisplayMode = 'analog';
+  } else if (rawActiveView === 'digital') {
+    activeView = 'speed';
+    speedDisplayMode = 'digital';
+  } else {
+    activeView = readEnumOrFallback(raw, 'activeView', DASHBOARD_VIEWS, DEFAULT_SETTINGS.activeView);
+    speedDisplayMode = readEnumOrFallback(
+      raw,
+      'speedDisplayMode',
+      SPEED_DISPLAY_MODES,
+      DEFAULT_SETTINGS.speedDisplayMode,
+    );
   }
 
   return {
@@ -220,7 +243,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       'odometerMeters',
       DEFAULT_SETTINGS.odometerMeters,
     ),
-    activeView: readEnumOrFallback(raw, 'activeView', DASHBOARD_VIEWS, DEFAULT_SETTINGS.activeView),
+    activeView,
+    speedDisplayMode,
   };
 }
 

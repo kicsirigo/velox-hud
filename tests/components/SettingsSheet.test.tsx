@@ -32,6 +32,8 @@ describe('SettingsSheet', () => {
 
     await user.click(screen.getByRole('button', { name: /open cockpit settings/i }));
     expect(screen.getByRole('dialog', { name: /cockpit settings/i })).toBeInTheDocument();
+    expect(screen.getByText('VeloxHUD')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /capture and share telemetry snapshot/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /daylight light/i }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('daylight-light');

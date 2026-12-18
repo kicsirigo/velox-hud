@@ -64,6 +64,8 @@ function createInitialSnapshot(odometerMeters: number): TelemetrySnapshot {
     accuracyMeters: null,
     altitudeEllipsoidalMeters: null,
     altitudeMslMeters: null,
+    satellitesUsed: null,
+    satellitesVisible: null,
     signalState: 'lost',
     tripDistanceMeters: 0,
     odometerMeters,
@@ -156,6 +158,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
   const lastLatRef = useRef<number | null>(null);
   const lastLonRef = useRef<number | null>(null);
   const lastAccuracyRef = useRef<number | null>(null);
+  const lastSatellitesUsedRef = useRef<number | null>(null);
+  const lastSatellitesVisibleRef = useRef<number | null>(null);
 
   const isRecordingRef = useRef(false);
   const recordingTripIdRef = useRef<string>('');
@@ -225,6 +229,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
       accuracyMeters: lastAccuracyRef.current,
       altitudeEllipsoidalMeters: lastAltitudeEllipRef.current,
       altitudeMslMeters: lastAltitudeMslRef.current,
+      satellitesUsed: lastSatellitesUsedRef.current,
+      satellitesVisible: lastSatellitesVisibleRef.current,
       signalState: sf.signalState,
       tripDistanceMeters: acc.tripDistanceMeters,
       odometerMeters: acc.odometerMeters,
@@ -256,6 +262,13 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
 
       if (coordsValid) {
         setSourceError(null);
+      }
+
+      if (fix.satellitesUsed !== undefined) {
+        lastSatellitesUsedRef.current = fix.satellitesUsed;
+      }
+      if (fix.satellitesVisible !== undefined) {
+        lastSatellitesVisibleRef.current = fix.satellitesVisible;
       }
 
       const accepted = nextSf.lastAcceptedFix === fix;
@@ -445,6 +458,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
     speedAlertRef.current = createSpeedAlertState();
     hasCompassSampleRef.current = false;
     lastGnssHeadingTimestampMsRef.current = null;
+    lastSatellitesUsedRef.current = null;
+    lastSatellitesVisibleRef.current = null;
     liveTrackRef.current = [];
     setLiveTrackPoints([]);
 

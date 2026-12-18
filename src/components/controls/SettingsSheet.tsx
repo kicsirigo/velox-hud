@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Compass,
   Moon,
   Palette,
   Play,
-  Sliders,
   Square,
   Sun,
   Volume2,
@@ -32,13 +32,16 @@ import type {
   OrientationLock,
   SpeedScale,
   SpeedUnit,
+  TelemetrySnapshot,
   TelemetrySourceKind,
   ThemeMode,
 } from '../../core/types';
+import { ScreenshotShare } from './ScreenshotShare';
 
 export interface SettingsSheetProps {
   readonly open: boolean;
   readonly settings: AppSettings;
+  readonly snapshot?: TelemetrySnapshot;
   readonly sourceKind: TelemetrySourceKind;
   readonly simulatorScenario: DriveScenario;
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -126,6 +129,7 @@ const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 export function SettingsSheet({
   open,
   settings,
+  snapshot,
   sourceKind,
   simulatorScenario,
   onUpdateSettings,
@@ -247,15 +251,24 @@ export function SettingsSheet({
           className="sticky top-0 z-10 flex items-center justify-between border-b pb-3"
           style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
         >
-          <div className="flex items-center gap-2">
-            <Sliders size={20} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
-            <h2
-              id="settings-sheet-title"
-              className="text-base font-bold"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Cockpit Settings
-            </h2>
+          <div className="flex items-center gap-2.5">
+            <Compass size={20} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+            <div>
+              <div
+                translate="no"
+                className="text-xs font-black uppercase tracking-wider leading-none"
+                style={{ color: 'var(--color-accent)' }}
+              >
+                VeloxHUD
+              </div>
+              <h2
+                id="settings-sheet-title"
+                className="mt-0.5 text-base font-bold leading-tight"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Cockpit Settings
+              </h2>
+            </div>
           </div>
           <button
             type="button"
@@ -325,6 +338,24 @@ export function SettingsSheet({
               ))}
             </div>
           </section>
+
+          {/* Share Dashboard Screenshot */}
+          {snapshot && (
+            <section className="flex items-center justify-between gap-3 rounded-2xl p-3.5 velox-surface">
+              <div className="min-w-0">
+                <h3
+                  className="text-xs font-bold uppercase tracking-wider"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Share Screenshot
+                </h3>
+                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Export a clean telemetry card PNG
+                </p>
+              </div>
+              <ScreenshotShare snapshot={snapshot} settings={settings} />
+            </section>
+          )}
 
           {/* Theme Mode */}
           <section className="space-y-2.5 rounded-2xl p-3.5 velox-surface">

@@ -190,4 +190,58 @@ describe('LiveMapView', () => {
     expect(mockMap.setView).toHaveBeenCalledWith([47.5, 19.05], 16, { animate: true });
     expect(onLocateMe).toHaveBeenCalledTimes(1);
   });
+
+  it('renders floating single-row parking pill with Pin Car and Clear actions', async () => {
+    const user = userEvent.setup();
+    const onSaveParking = vi.fn().mockResolvedValue(true);
+    const onClearParking = vi.fn().mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <LiveMapView
+        latitude={47.5}
+        longitude={19.05}
+        accuracyMeters={6}
+        headingDeg={90}
+        signalState="locked"
+        permissionState="granted"
+        trackPoints={[]}
+        parkingSpot={null}
+        distanceUnit="km"
+        onLocateMe={vi.fn().mockResolvedValue(true)}
+        onSaveParking={onSaveParking}
+        onClearParking={onClearParking}
+      />,
+    );
+
+    const pill = screen.getByTestId('map-parking-pill');
+    expect(pill).toHaveTextContent(/pin car/i);
+    await user.click(screen.getByRole('button', { name: /save current location as parking pin/i }));
+    expect(onSaveParking).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <LiveMapView
+        latitude={47.501}
+        longitude={19.05}
+        accuracyMeters={6}
+        headingDeg={90}
+        signalState="locked"
+        permissionState="granted"
+        trackPoints={[]}
+        parkingSpot={{
+          latitude: 47.5,
+          longitude: 19.05,
+          savedAtMs: 1_700_000_000_000,
+          accuracyMeters: 5,
+        }}
+        distanceUnit="km"
+        onLocateMe={vi.fn().mockResolvedValue(true)}
+        onSaveParking={onSaveParking}
+        onClearParking={onClearParking}
+      />,
+    );
+
+    expect(screen.getByTestId('map-parking-pill')).toHaveTextContent(/Car:\s*\d+\s*m/i);
+    await user.click(screen.getByRole('button', { name: /clear saved parking pin/i }));
+    expect(onClearParking).toHaveBeenCalledTimes(1);
+  });
 });

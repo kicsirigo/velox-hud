@@ -93,16 +93,16 @@ export function GForceMeter({
       aria-valuetext={`${imu.totalG.toFixed(2)} G`}
       className="flex min-w-0 flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 velox-surface"
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+      <div className="flex min-h-[48px] flex-nowrap items-center justify-between gap-1">
         <div className="min-w-0">
           <h3
-            className="text-xs font-semibold uppercase tracking-wider"
+            className="truncate text-[11px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-secondary)' }}
           >
             G-Force
           </h3>
           <div
-            className="text-lg font-bold leading-tight velox-tabular"
+            className="whitespace-nowrap text-base font-bold leading-tight velox-tabular sm:text-lg"
             style={{ color: 'var(--text-primary)' }}
           >
             {imu.totalG.toFixed(2)} G
@@ -114,20 +114,20 @@ export function GForceMeter({
             onClick={onCalibrate}
             aria-label="Zero calibrate G-force sensor"
             title="Zero Calibrate"
-            className="velox-touch-target inline-flex items-center justify-center rounded-xl velox-elevated"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl velox-elevated sm:h-11 sm:w-11"
             style={{ color: imu.isCalibrated ? 'var(--status-lock)' : 'var(--text-primary)' }}
           >
-            <Crosshair size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Crosshair size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onResetPeak}
             aria-label="Reset peak G-force"
             title="Reset Peak G"
-            className="velox-touch-target inline-flex items-center justify-center rounded-xl velox-elevated"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl velox-elevated sm:h-11 sm:w-11"
             style={{ color: 'var(--text-secondary)' }}
           >
-            <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" />
+            <RotateCcw size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </div>

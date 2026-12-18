@@ -19,6 +19,7 @@ import type {
   DriveScenario,
   ParkingSpot,
   PermissionStatusState,
+  SpeedDisplayMode,
   TelemetryLiveRefData,
   TelemetrySnapshot,
   TelemetrySource,
@@ -45,6 +46,7 @@ export interface TelemetryState {
 export interface TelemetryActions {
   readonly updateSettings: (patch: Partial<AppSettings>) => void;
   readonly setActiveView: (view: DashboardView) => void;
+  readonly setSpeedDisplayMode: (mode: SpeedDisplayMode) => void;
   readonly setSourceKind: (kind: TelemetrySourceKind, scenario?: DriveScenario) => void;
   readonly setSimulatorScenario: (scenario: DriveScenario) => void;
   readonly calibrateImu: () => void;
@@ -191,6 +193,10 @@ export function TelemetryProvider({
     setSettings((prev) => sanitizeSettings({ ...prev, activeView: view }));
   }, []);
 
+  const setSpeedDisplayMode = useCallback((mode: SpeedDisplayMode) => {
+    setSettings((prev) => sanitizeSettings({ ...prev, speedDisplayMode: mode }));
+  }, []);
+
   const setSourceKind = useCallback((kind: TelemetrySourceKind, scenario?: DriveScenario) => {
     if (scenario !== undefined) {
       setSimulatorScenarioState(scenario);
@@ -313,6 +319,7 @@ export function TelemetryProvider({
       actions: {
         updateSettings,
         setActiveView,
+        setSpeedDisplayMode,
         setSourceKind,
         setSimulatorScenario,
         calibrateImu: live.calibrateImu,
@@ -360,6 +367,7 @@ export function TelemetryProvider({
       replayPoints,
       updateSettings,
       setActiveView,
+      setSpeedDisplayMode,
       setSourceKind,
       setSimulatorScenario,
       setOdometerMetersAction,

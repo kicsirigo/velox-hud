@@ -159,4 +159,29 @@ describe('settingsStore', () => {
     expect(loaded.customAccentHex).toBe(DEFAULT_SETTINGS.customAccentHex);
     expect(loaded.theme).toBe('daylight-light');
   });
+
+  it('migrates legacy analog and digital activeView values to speed + speedDisplayMode', () => {
+    localStorage.clear();
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        activeView: 'analog',
+      }),
+    );
+    const migratedAnalog = loadSettings();
+    expect(migratedAnalog.activeView).toBe('speed');
+    expect(migratedAnalog.speedDisplayMode).toBe('analog');
+
+    localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 1,
+        activeView: 'digital',
+      }),
+    );
+    const migratedDigital = loadSettings();
+    expect(migratedDigital.activeView).toBe('speed');
+    expect(migratedDigital.speedDisplayMode).toBe('digital');
+  });
 });

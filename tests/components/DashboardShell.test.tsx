@@ -22,7 +22,11 @@ function createControlledSource() {
 
   return {
     source,
-    emitFix(speedMs: number, timestampMs = Date.now()) {
+    emitFix(
+      speedMs: number,
+      timestampMs = Date.now(),
+      extra?: { satellitesUsed?: number; satellitesVisible?: number },
+    ) {
       activeCallbacks?.onGnssFix({
         latitude: 47.4979,
         longitude: 19.0402,
@@ -32,6 +36,7 @@ function createControlledSource() {
         altitudeMeters: 150,
         altitudeAccuracyMeters: 4,
         timestampMs,
+        ...extra,
       });
     },
   };
@@ -42,25 +47,37 @@ describe('DashboardShell', () => {
     window.localStorage.clear();
   });
 
-  it('switches cleanly between Analog, Digital, HUD, and Trips views', async () => {
+  it('switches cleanly between Speed (Analog/Digital), HUD, Dynamics, and Trips views', async () => {
     const user = userEvent.setup();
     const { source } = createControlledSource();
     const db = createTripDb(`velox-test-nav-${Date.now()}`);
 
     render(<App providerProps={{ customSource: source, tripDb: db }} />);
 
-    // Default Analog view
+    // Default Speed view with Analog speedometer
     expect(screen.getByRole('meter', { name: /analog speedometer/i })).toBeInTheDocument();
 
-    // Switch to Digital
-    await user.click(screen.getByRole('button', { name: /digital view/i }));
+    // Toggle to Digital via top segmented pill
+    await user.click(screen.getByRole('button', { name: /^digital$/i }));
     expect(screen.getByRole('meter', { name: /digital speedometer/i })).toBeInTheDocument();
+
+    // Toggle back to Analog
+    await user.click(screen.getByRole('button', { name: /^analog$/i }));
+    expect(screen.getByRole('meter', { name: /analog speedometer/i })).toBeInTheDocument();
+
+    // Switch to Dynamics view
+    await user.click(screen.getByRole('button', { name: /dynamics view/i }));
+    expect(screen.getByTestId('dynamics-view')).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: /g-force meter/i })).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: /roll and pitch inclinometer/i })).toBeInTheDocument();
+    expect(screen.getByText(/0\.00 km/i)).toBeInTheDocument();
+    expect(screen.getByText(/ODO 0 km/i)).toBeInTheDocument();
 
     // Switch to HUD
     await user.click(screen.getByRole('button', { name: /hud view/i }));
     expect(screen.getByTestId('hud-view')).toBeInTheDocument();
 
-    // Exit HUD returns to Analog
+    // Exit HUD returns to Speed view (Analog)
     await user.click(screen.getByRole('button', { name: /exit hud mode/i }));
     expect(screen.getByRole('meter', { name: /analog speedometer/i })).toBeInTheDocument();
 
@@ -71,14 +88,32 @@ describe('DashboardShell', () => {
     await db.close();
   });
 
-  it('toggles Demo Drive Simulator mode and updates signal badge to SIM', async () => {
+  it('toggles Demo Drive Simulator mode from Settings and updates signal badge to SIM', async () => {
     const user = userEvent.setup();
     const db = createTripDb(`velox-test-sim-${Date.now()}`);
 
     render(<App providerProps={{ tripDb: db }} />);
 
+    await user.click(screen.getByRole('button', { name: /open cockpit settings/i }));
     await user.click(screen.getByRole('button', { name: /start demo drive simulator/i }));
+    await user.click(screen.getByRole('button', { name: /close settings/i }));
+
     expect(screen.getByRole('status')).toHaveTextContent(/SIM/);
+
+    await db.close();
+  });
+
+  it('displays satellite count in SignalBadge when provided by GNSS fixes', async () => {
+    const { source, emitFix } = createControlledSource();
+    const db = createTripDb(`velox-test-sats-${Date.now()}`);
+
+    render(<App providerProps={{ customSource: source, tripDb: db }} />);
+
+    act(() => {
+      emitFix(10, 1_700_000_000_000, { satellitesUsed: 9, satellitesVisible: 16 });
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/GPS.*9\/16/);
 
     await db.close();
   });

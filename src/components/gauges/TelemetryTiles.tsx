@@ -1,6 +1,7 @@
 import { Compass, Gauge, MapPin, Mountain, Route, Timer } from 'lucide-react';
 import { formatCoordinate } from '../../core/geo/distance';
 import {
+  DISTANCE_UNIT_LABELS,
   formatAltitude,
   formatDistance,
   formatSpeed,
@@ -43,6 +44,7 @@ export function TelemetryTiles({
   mslCorrectionEnabled,
 }: TelemetryTilesProps) {
   const unitLabel = SPEED_UNIT_LABELS[speedUnit];
+  const distUnitLabel = DISTANCE_UNIT_LABELS[distanceUnit];
   const altitudeMeters = mslCorrectionEnabled
     ? snapshot.altitudeMslMeters
     : snapshot.altitudeEllipsoidalMeters;
@@ -64,8 +66,8 @@ export function TelemetryTiles({
   const tiles = [
     {
       label: 'Trip',
-      value: formatDistance(snapshot.tripDistanceMeters, distanceUnit, 2),
-      sub: `ODO ${formatDistance(snapshot.odometerMeters, distanceUnit, 0)}`,
+      value: `${formatDistance(snapshot.tripDistanceMeters, distanceUnit, 2)} ${distUnitLabel}`,
+      sub: `ODO ${formatDistance(snapshot.odometerMeters, distanceUnit, 0)} ${distUnitLabel}`,
       icon: Route,
     },
     {

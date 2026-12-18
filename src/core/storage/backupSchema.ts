@@ -12,6 +12,7 @@ import type {
   NeedleStyle,
   OrientationLock,
   ParkingSpot,
+  SpeedDisplayMode,
   SpeedScale,
   SpeedUnit,
   ThemeMode,
@@ -49,7 +50,8 @@ const NEEDLE_STYLES: readonly NeedleStyle[] = ['blade', 'neon', 'halo'];
 const SPEED_SCALES: readonly SpeedScale[] = [40, 120, 220, 320, 450];
 const ORIENTATION_LOCKS: readonly OrientationLock[] = ['auto', 'portrait', 'landscape'];
 const CARDINAL_SIZES: readonly CardinalSize[] = ['sm', 'md', 'lg'];
-const DASHBOARD_VIEWS: readonly DashboardView[] = ['analog', 'digital', 'hud', 'map', 'trips'];
+const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'hud', 'dynamics', 'map', 'trips'];
+const SPEED_DISPLAY_MODES: readonly SpeedDisplayMode[] = ['analog', 'digital'];
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -168,6 +170,24 @@ function validateSettingsStrict(raw: unknown): AppSettings {
     throw new Error('Invalid backup: settings.customAccentHex must be a #RRGGBB hex string');
   }
 
+  const rawActiveView = raw['activeView'];
+  let activeView: DashboardView;
+  let speedDisplayMode: SpeedDisplayMode;
+
+  if (rawActiveView === 'analog') {
+    activeView = 'speed';
+    speedDisplayMode = 'analog';
+  } else if (rawActiveView === 'digital') {
+    activeView = 'speed';
+    speedDisplayMode = 'digital';
+  } else {
+    activeView = requireEnum(raw, 'activeView', DASHBOARD_VIEWS);
+    speedDisplayMode =
+      raw['speedDisplayMode'] === undefined
+        ? 'analog'
+        : requireEnum(raw, 'speedDisplayMode', SPEED_DISPLAY_MODES);
+  }
+
   return {
     schemaVersion: 1,
     speedUnit: requireEnum(raw, 'speedUnit', SPEED_UNITS),
@@ -191,7 +211,8 @@ function validateSettingsStrict(raw: unknown): AppSettings {
     digitalZoomMode: requireBoolean(raw, 'digitalZoomMode'),
     compassSize: requireEnum(raw, 'compassSize', CARDINAL_SIZES),
     odometerMeters: requireFiniteNumber(raw, 'odometerMeters', 0),
-    activeView: requireEnum(raw, 'activeView', DASHBOARD_VIEWS),
+    activeView,
+    speedDisplayMode,
   };
 }
 

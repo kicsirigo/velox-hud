@@ -80,16 +80,16 @@ export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
       aria-valuetext={`Roll ${imu.rollDeg.toFixed(1)} degrees, Pitch ${imu.pitchDeg.toFixed(1)} degrees`}
       className="flex min-w-0 flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 velox-surface"
     >
-      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+      <div className="flex min-h-[48px] flex-nowrap items-center justify-between gap-1">
         <div className="min-w-0">
           <h3
-            className="text-xs font-semibold uppercase tracking-wider"
+            className="truncate text-[11px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-secondary)' }}
           >
             Inclinometer
           </h3>
           <div
-            className="text-lg font-bold leading-tight velox-tabular"
+            className="whitespace-nowrap text-base font-bold leading-tight velox-tabular sm:text-lg"
             style={{ color: 'var(--text-primary)' }}
           >
             {imu.rollDeg >= 0 ? '+' : ''}
@@ -101,10 +101,10 @@ export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
           onClick={onCalibrate}
           aria-label="Tare inclinometer level"
           title="Tare Level"
-          className="velox-touch-target inline-flex shrink-0 items-center justify-center rounded-xl velox-elevated"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl velox-elevated sm:h-11 sm:w-11"
           style={{ color: imu.isCalibrated ? 'var(--status-lock)' : 'var(--text-primary)' }}
         >
-          <Crosshair size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Crosshair size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
 
