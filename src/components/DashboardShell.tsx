@@ -108,12 +108,12 @@ export function DashboardShell() {
     >
       {/* Top Cockpit Header */}
       <header
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2"
+        className="flex shrink-0 items-center justify-between gap-1.5 border-b px-2.5 py-2 sm:gap-2 sm:px-3"
         style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Compass size={20} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden sm:gap-2.5">
+          <div className="flex items-center gap-1 shrink-0 sm:gap-1.5">
+            <Compass size={19} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--color-accent)' }} />
             <span
               translate="no"
               className="text-sm font-black tracking-tight"
@@ -129,7 +129,7 @@ export function DashboardShell() {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {/* Demo Drive Quick Toggle */}
           <button
             type="button"
@@ -138,7 +138,7 @@ export function DashboardShell() {
             }
             aria-label={isSim ? 'Stop demo drive simulator' : 'Start demo drive simulator'}
             aria-pressed={isSim}
-            className={`velox-touch-target inline-flex items-center gap-1 rounded-xl px-2.5 text-xs font-bold ${
+            className={`velox-touch-target inline-flex items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold sm:px-2.5 ${
               isSim ? 'velox-accent-btn' : 'velox-elevated'
             }`}
             style={isSim ? undefined : { color: 'var(--text-primary)' }}
@@ -163,7 +163,7 @@ export function DashboardShell() {
             }}
             aria-label={snapshot.isRecording ? 'Stop trip recording' : 'Start trip recording'}
             aria-pressed={snapshot.isRecording}
-            className="velox-touch-target inline-flex items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold velox-elevated"
+            className="velox-touch-target inline-flex items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold velox-elevated sm:gap-1.5 sm:px-2.5"
             style={{
               color: snapshot.isRecording ? 'var(--status-alert)' : 'var(--text-primary)',
               borderColor: snapshot.isRecording ? 'var(--status-alert)' : undefined,
@@ -175,7 +175,7 @@ export function DashboardShell() {
               fill={snapshot.isRecording ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
-            <span>{snapshot.isRecording ? 'REC' : 'Log'}</span>
+            <span className="hidden sm:inline">{snapshot.isRecording ? 'REC' : 'Log'}</span>
           </button>
 
           <ScreenshotShare snapshot={snapshot} settings={settings} />

@@ -105,7 +105,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className="velox-touch-target rounded-xl px-4 text-sm font-semibold"
             style={{
-              backgroundColor: destructive ? 'var(--status-alert)' : 'var(--color-accent)',
+              backgroundColor: destructive ? '#dc2626' : 'var(--color-accent)',
               color: destructive ? '#FFFFFF' : 'var(--color-on-accent)',
             }}
           >

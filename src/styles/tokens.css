@@ -62,7 +62,7 @@
 
 [data-theme='oled-dark'][data-accent='crimson'] {
   --color-accent: #ef4444;
-  --color-on-accent: #ffffff;
+  --color-on-accent: #000000;
   --color-accent-glow: rgba(239, 68, 68, 0.28);
 }
 
@@ -74,7 +74,7 @@
 
 [data-theme='oled-dark'][data-accent='alpine'] {
   --color-accent: #3b82f6;
-  --color-on-accent: #ffffff;
+  --color-on-accent: #000000;
   --color-accent-glow: rgba(59, 130, 246, 0.28);
 }
 
