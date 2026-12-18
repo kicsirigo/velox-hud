@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
@@ -58,9 +60,7 @@ import io.veloxhud.app.ui.theme.LocalVeloxColors
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.ITileSource
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -69,25 +69,52 @@ import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import kotlin.math.roundToInt
 
-private const val CARTO_DARK_SOURCE_NAME = "CartoDarkMatter"
 private val DEFAULT_FALLBACK_GEO = GeoPoint(47.4979, 19.0402) // Budapest fallback before first GNSS fix
 
-internal fun tileSourceForTheme(themeMode: ThemeMode): ITileSource = when (themeMode) {
-    ThemeMode.OLED_DARK -> XYTileSource(
-        CARTO_DARK_SOURCE_NAME,
-        0,
-        19,
-        256,
-        ".png",
-        arrayOf(
-            "https://a.basemaps.cartocdn.com/dark_all/",
-            "https://b.basemaps.cartocdn.com/dark_all/",
-            "https://c.basemaps.cartocdn.com/dark_all/",
+/**
+ * Dark automotive ColorMatrix filter for standard OpenStreetMap tiles:
+ * inverts brightness while rotating hue 180 deg so water stays cool dark blue,
+ * parks stay muted dark green, and streets remain crisp without any API key.
+ */
+private val DARK_MAP_COLOR_FILTER: ColorMatrixColorFilter by lazy {
+    val invert = ColorMatrix(
+        floatArrayOf(
+            -0.88f, 0f, 0f, 0f, 236f,
+            0f, -0.88f, 0f, 0f, 238f,
+            0f, 0f, -0.86f, 0f, 244f,
+            0f, 0f, 0f, 1f, 0f,
         ),
-        "© OpenStreetMap contributors © CARTO",
     )
+    val hueFlip = ColorMatrix(
+        floatArrayOf(
+            -0.333f, 0.667f, 0.667f, 0f, 0f,
+            0.667f, -0.333f, 0.667f, 0f, 0f,
+            0.667f, 0.667f, -0.333f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    )
+    invert.postConcat(hueFlip)
+    ColorMatrixColorFilter(invert)
+}
 
-    ThemeMode.DAYLIGHT_LIGHT -> TileSourceFactory.MAPNIK
+internal fun applyMapTheme(mapView: MapView, themeMode: ThemeMode) {
+    if (mapView.tileProvider.tileSource.name() != TileSourceFactory.MAPNIK.name()) {
+        mapView.setTileSource(TileSourceFactory.MAPNIK)
+    }
+    val tilesOverlay = mapView.overlayManager.tilesOverlay
+    when (themeMode) {
+        ThemeMode.OLED_DARK -> {
+            tilesOverlay.setColorFilter(DARK_MAP_COLOR_FILTER)
+            tilesOverlay.loadingBackgroundColor = AndroidColor.BLACK
+            tilesOverlay.loadingLineColor = AndroidColor.parseColor("#1F2937")
+        }
+
+        ThemeMode.DAYLIGHT_LIGHT -> {
+            tilesOverlay.setColorFilter(null)
+            tilesOverlay.loadingBackgroundColor = AndroidColor.parseColor("#F1F5F9")
+            tilesOverlay.loadingLineColor = AndroidColor.parseColor("#CBD5E1")
+        }
+    }
 }
 
 internal fun createCirclePinDrawable(
@@ -182,7 +209,7 @@ fun MapScreen(
 
     val mapView = remember(context) {
         MapView(context).apply {
-            setTileSource(tileSourceForTheme(settings.themeMode))
+            applyMapTheme(this, settings.themeMode)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             minZoomLevel = 3.0
@@ -275,15 +302,7 @@ fun MapScreen(
         AndroidView(
             factory = { mapView },
             update = { view ->
-                // Switch tile source only when theme changes
-                val desiredName = if (settings.themeMode == ThemeMode.OLED_DARK) {
-                    CARTO_DARK_SOURCE_NAME
-                } else {
-                    TileSourceFactory.MAPNIK.name()
-                }
-                if (view.tileProvider.tileSource.name() != desiredName) {
-                    view.setTileSource(tileSourceForTheme(settings.themeMode))
-                }
+                applyMapTheme(view, settings.themeMode)
 
                 val overlays = view.overlays
                 overlays.clear()

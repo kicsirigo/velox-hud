@@ -511,7 +511,7 @@ private fun TripReplayDialog(
 
     val replayMapView = remember(context, trip.id) {
         MapView(context).apply {
-            setTileSource(tileSourceForTheme(settings.themeMode))
+            applyMapTheme(this, settings.themeMode)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             minZoomLevel = 3.0
