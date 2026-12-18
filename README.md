@@ -28,6 +28,18 @@ VeloxHUD is a lightweight, zero-tracking mobile telemetry application built with
 
 ---
 
+## Screenshots
+
+| Analog Cockpit (OLED Dark) | Digital Speedometer | Windshield HUD (Mirrored) |
+| :---: | :---: | :---: |
+| ![Analog Cockpit OLED Dark](docs/screenshots/analog-dark.png) | ![Digital Speedometer OLED Dark](docs/screenshots/digital-dark.png) | ![Windshield HUD Mirrored](docs/screenshots/hud-mode.png) |
+
+| Live Map & Locate Me | Daylight High-Contrast | Landscape Cluster |
+| :---: | :---: | :---: |
+| ![Live Map View](docs/screenshots/live-map.png) | ![Daylight High-Contrast Theme](docs/screenshots/daylight-light.png) | ![Landscape Cockpit Cluster](docs/screenshots/landscape.png) |
+
+---
+
 ## System Architecture
 
 ```mermaid
@@ -187,24 +199,24 @@ sha256sum -c SHA256SUMS.txt
 Or verify an individual APK against its `.sha256` file:
 
 ```bash
-sha256sum -c velox-hud-v1.0.0-release.apk.sha256
-sha256sum -c velox-hud-v1.0.0-debug.apk.sha256
+sha256sum -c velox-hud-v1.0.1-release.apk.sha256
+sha256sum -c velox-hud-v1.0.1-debug.apk.sha256
 ```
 
 ### 2. Verify APK Signature & Certificate Fingerprint
 Using Android SDK `apksigner`, confirm the signature chain and compare the `Signer #1 certificate SHA-256 digest` against the fingerprint published in the GitHub Release notes:
 
 ```bash
-apksigner verify --verbose --print-certs velox-hud-v1.0.0-release.apk
-apksigner verify --verbose --print-certs velox-hud-v1.0.0-debug.apk
+apksigner verify --verbose --print-certs velox-hud-v1.0.1-release.apk
+apksigner verify --verbose --print-certs velox-hud-v1.0.1-debug.apk
 ```
 
 ### 3. Install on Android
 - **Via ADB (USB Debugging):**
   ```bash
-  adb install -r velox-hud-v1.0.0-release.apk
+  adb install -r velox-hud-v1.0.1-release.apk
   # Optional side-by-side debug build:
-  adb install -r velox-hud-v1.0.0-debug.apk
+  adb install -r velox-hud-v1.0.1-debug.apk
   ```
 - **Direct on Device:** Transfer the verified `.apk` to your phone, open it in your file manager, and allow installation from your browser/file manager when prompted. Grant **Precise Location** (and **Allow all the time** for background trip logging).
 
@@ -263,7 +275,7 @@ export VELOX_KEYSTORE_PASSWORD="your-keystore-password"
 export VELOX_KEY_ALIAS="veloxhud"
 export VELOX_KEY_PASSWORD="your-key-password"
 
-./scripts/build-apks.sh v1.0.0
+./scripts/build-apks.sh v1.0.1
 ```
 
 `scripts/build-apks.sh` builds the web bundle, syncs Capacitor Android, compiles both Debug and Release APKs inside `ghcr.io/cirruslabs/android-sdk:35`, writes all artifacts and SHA-256 checksums into `dist-apk/`, verifies `sha256sum -c SHA256SUMS.txt`, and runs `apksigner verify --verbose --print-certs` on both APKs.

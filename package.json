@@ -1,6 +1,6 @@
 {
   "name": "velox-hud",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Offline-first GPS speedometer, vehicle dynamics telemetry dashboard, HUD projector, and trip logger",
   "type": "module",
