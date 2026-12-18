@@ -15,12 +15,17 @@
     height: 100dvh;
     min-height: 100dvh;
     width: 100%;
+    max-width: 100%;
     margin: 0;
     padding: 0;
+    overflow: hidden;
+    overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
     overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -100,6 +105,33 @@
   animation: velox-overspeed-pulse 1.2s ease-in-out infinite;
 }
 
+.velox-scroll-y {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+
+.leaflet-container {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+@keyframes velox-gps-pulse {
+  0%, 100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(1.18);
+  }
+}
+
+.velox-gps-pulse {
+  animation: velox-gps-pulse 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -110,7 +142,8 @@
     scroll-behavior: auto !important;
   }
 
-  .velox-overspeed-banner {
+  .velox-overspeed-banner,
+  .velox-gps-pulse {
     animation: none !important;
   }
 

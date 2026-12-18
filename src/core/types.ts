@@ -204,4 +204,5 @@ export interface TelemetrySource {
   start(callbacks: TelemetryCallbacks): Promise<void> | void;
   stop(): Promise<void> | void;
   requestPermissions?: () => Promise<boolean>;
+  requestLocationFix?: () => Promise<boolean>;
 }

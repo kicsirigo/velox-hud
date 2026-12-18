@@ -58,10 +58,10 @@ export function GForceMeter({
       aria-valuemax={MAX_G}
       aria-valuenow={Number(Math.min(MAX_G, Math.max(0, imu.totalG)).toFixed(2))}
       aria-valuetext={`${imu.totalG.toFixed(2)} G`}
-      className="flex flex-col rounded-2xl p-3.5 velox-surface"
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 velox-surface"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+        <div className="min-w-0">
           <h3
             className="text-xs font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-secondary)' }}
@@ -75,7 +75,7 @@ export function GForceMeter({
             {imu.totalG.toFixed(2)} G
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onCalibrate}
@@ -100,7 +100,7 @@ export function GForceMeter({
       </div>
 
       {/* 2D Friction Circle */}
-      <div className="relative mx-auto my-2 flex h-[150px] w-[150px] items-center justify-center">
+      <div className="relative mx-auto my-2 flex aspect-square w-full max-w-[150px] items-center justify-center overflow-hidden">
         <svg viewBox="0 0 150 150" className="h-full w-full" aria-hidden="true">
           {/* Crosshair */}
           <line x1="75" y1="10" x2="75" y2="140" stroke="var(--border-subtle)" strokeWidth="1" />

@@ -90,7 +90,7 @@ export function DigitalGauge({
       aria-valuetext={`${speedText} ${unitLabel}`}
       data-font-mode={fontMode}
       data-zoom-mode={zoomMode ? 'true' : 'false'}
-      className="relative flex w-full flex-col items-center justify-center rounded-2xl px-4 py-6 velox-surface"
+      className="relative flex w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl px-4 py-6 velox-surface"
     >
       {onToggleZoom && (
         <button

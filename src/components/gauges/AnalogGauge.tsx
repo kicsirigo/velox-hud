@@ -188,7 +188,7 @@ export function AnalogGauge({
       data-dial-face={dialFace}
       data-needle-style={needleStyle}
       data-speed-scale={speedScale}
-      className="relative mx-auto flex aspect-square w-full max-w-[340px] select-none items-center justify-center"
+      className="relative mx-auto flex aspect-square w-full max-w-[340px] select-none items-center justify-center overflow-hidden"
     >
       {/* Static Dial Face SVG */}
       <svg

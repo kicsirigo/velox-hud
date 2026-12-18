@@ -1,3 +1,4 @@
+import { Geolocation, type CallbackID, type Position } from '@capacitor/geolocation';
 import type { GnssFix, RawImuSample, TelemetryCallbacks, TelemetrySource } from '../types';
 
 export interface HardwareSourceOptions {
@@ -143,18 +144,71 @@ function toFiniteOrNull(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+interface GenericCoordsLike {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly accuracy: number;
+  readonly speed: number | null;
+  readonly heading: number | null;
+  readonly altitude: number | null;
+  readonly altitudeAccuracy?: number | null;
+}
+
+interface GenericPositionLike {
+  readonly coords: GenericCoordsLike;
+  readonly timestamp: number;
+}
+
+function positionToGnssFix(position: GenericPositionLike): GnssFix {
+  const { coords } = position;
+  return {
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    accuracyMeters: Number.isFinite(coords.accuracy) ? coords.accuracy : 999,
+    dopplerSpeedMs: toFiniteOrNull(coords.speed),
+    headingDeg: toFiniteOrNull(coords.heading),
+    altitudeMeters: toFiniteOrNull(coords.altitude),
+    altitudeAccuracyMeters: toFiniteOrNull(coords.altitudeAccuracy),
+    timestampMs: Number.isFinite(position.timestamp) ? position.timestamp : Date.now(),
+  };
+}
+
+function isCapacitorPermissionGranted(status: {
+  readonly location?: string;
+  readonly coarseLocation?: string;
+}): boolean {
+  return status.location === 'granted' || status.coarseLocation === 'granted';
+}
+
+async function ensureCapacitorLocationPermission(): Promise<boolean> {
+  try {
+    const current = await Geolocation.checkPermissions();
+    if (isCapacitorPermissionGranted(current)) {
+      return true;
+    }
+    const requested = await Geolocation.requestPermissions({
+      permissions: ['location', 'coarseLocation'],
+    });
+    return isCapacitorPermissionGranted(requested);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Create a hardware TelemetrySource backed by Web Geolocation (enableHighAccuracy),
- * DeviceMotion/Orientation IMU events, Screen Wake Lock with visibilitychange recovery,
- * and Capacitor native runtime detection.
+ * Create a hardware TelemetrySource backed by Capacitor Geolocation on native
+ * Android/iOS runtimes and Web Geolocation (enableHighAccuracy) in browsers,
+ * plus DeviceMotion/Orientation IMU events and Screen Wake Lock with visibility recovery.
  */
 export function createWebHardwareSource(options: HardwareSourceOptions = {}): TelemetrySource {
   const enableWakeLock = options.enableWakeLock ?? true;
   const highAccuracyTimeoutMs = options.highAccuracyTimeoutMs ?? 10_000;
 
   let watchId: number | null = null;
+  let capacitorWatchId: CallbackID | null = null;
   let wakeLockSentinel: WakeLockSentinelLike | null = null;
   let active = false;
+  let activeCallbacks: TelemetryCallbacks | null = null;
   let motionListener: ((event: DeviceMotionEvent) => void) | null = null;
   let visibilityListener: (() => void) | null = null;
 
@@ -168,12 +222,169 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
     wakeLockSentinel = await acquireWakeLock();
   }
 
+  function emitPosition(position: GenericPositionLike): void {
+    if (!active || activeCallbacks === null) {
+      return;
+    }
+    activeCallbacks.onPermissionChange?.('granted');
+    activeCallbacks.onGnssFix(positionToGnssFix(position));
+  }
+
+  function handleGeoError(code: number | undefined, message: string | undefined): void {
+    if (!active || activeCallbacks === null) {
+      return;
+    }
+    const lower = (message ?? '').toLowerCase();
+    if (code === 1 || lower.includes('denied') || lower.includes('permission')) {
+      activeCallbacks.onPermissionChange?.('denied');
+    }
+    activeCallbacks.onError?.(new Error(message || 'Geolocation error'));
+  }
+
+  async function startCapacitorGeolocation(): Promise<boolean> {
+    const granted = await ensureCapacitorLocationPermission();
+    if (!active) {
+      return false;
+    }
+    if (!granted) {
+      activeCallbacks?.onPermissionChange?.('denied');
+      activeCallbacks?.onError?.(
+        new Error('Location permission denied. Enable location access to see your position.'),
+      );
+      return false;
+    }
+
+    activeCallbacks?.onPermissionChange?.('granted');
+
+    if (capacitorWatchId === null) {
+      try {
+        const id = await Geolocation.watchPosition(
+          {
+            enableHighAccuracy: true,
+            timeout: highAccuracyTimeoutMs,
+            maximumAge: 0,
+            interval: 1000,
+            minimumUpdateInterval: 500,
+          },
+          (position: Position | null, err?: unknown) => {
+            if (!active) {
+              return;
+            }
+            if (err) {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : typeof err === 'string'
+                    ? err
+                    : 'Geolocation watch error';
+              handleGeoError(undefined, msg);
+              return;
+            }
+            if (position) {
+              emitPosition(position);
+            }
+          },
+        );
+        if (!active) {
+          void Geolocation.clearWatch({ id }).catch(() => undefined);
+          return false;
+        }
+        capacitorWatchId = id;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Failed to start native GPS watch';
+        handleGeoError(undefined, msg);
+      }
+    }
+
+    // Immediate single-shot fix fallback so UI gets a position right away
+    try {
+      const immediate = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: highAccuracyTimeoutMs,
+        maximumAge: 5_000,
+      });
+      if (active) {
+        emitPosition(immediate);
+      }
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Waiting for GPS fix';
+      handleGeoError(undefined, msg);
+      return capacitorWatchId !== null;
+    }
+  }
+
+  function startWebGeolocationWatch(): void {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      activeCallbacks?.onPermissionChange?.('unsupported');
+      activeCallbacks?.onError?.(new Error('Geolocation API is not supported on this device'));
+      return;
+    }
+
+    if (watchId === null) {
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          emitPosition(position);
+        },
+        (geoErr) => {
+          handleGeoError(geoErr.code, geoErr.message);
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: highAccuracyTimeoutMs,
+        },
+      );
+    }
+  }
+
+  function requestWebCurrentPosition(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      activeCallbacks?.onPermissionChange?.('unsupported');
+      activeCallbacks?.onError?.(new Error('Geolocation API is not supported on this device'));
+      return Promise.resolve(false);
+    }
+
+    startWebGeolocationWatch();
+
+    return new Promise<boolean>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          emitPosition(position);
+          resolve(true);
+        },
+        (geoErr) => {
+          handleGeoError(geoErr.code, geoErr.message);
+          resolve(false);
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 10_000,
+          timeout: highAccuracyTimeoutMs,
+        },
+      );
+    });
+  }
+
   return {
     id: isCapacitorNative() ? 'capacitor-hardware' : 'web-hardware',
     kind: 'hardware',
 
     async requestPermissions(): Promise<boolean> {
-      return requestMotionPermissions();
+      const motionOk = await requestMotionPermissions();
+      if (isCapacitorNative()) {
+        const geoOk = await startCapacitorGeolocation();
+        return motionOk && geoOk;
+      }
+      const webGeoOk = await requestWebCurrentPosition();
+      return motionOk && webGeoOk;
+    },
+
+    async requestLocationFix(): Promise<boolean> {
+      if (isCapacitorNative()) {
+        return startCapacitorGeolocation();
+      }
+      return requestWebCurrentPosition();
     },
 
     async start(callbacks: TelemetryCallbacks): Promise<void> {
@@ -181,36 +392,28 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
         return;
       }
       active = true;
+      activeCallbacks = callbacks;
 
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      if (isCapacitorNative()) {
+        void startCapacitorGeolocation();
+      } else if (typeof navigator === 'undefined' || !navigator.geolocation) {
         callbacks.onPermissionChange?.('unsupported');
         callbacks.onError?.(new Error('Geolocation API is not supported on this device'));
       } else {
-        watchId = navigator.geolocation.watchPosition(
+        startWebGeolocationWatch();
+        // Also request an immediate fix alongside watchPosition for fast initial lock
+        navigator.geolocation.getCurrentPosition(
           (position) => {
-            callbacks.onPermissionChange?.('granted');
-            const coords = position.coords;
-            const fix: GnssFix = {
-              latitude: coords.latitude,
-              longitude: coords.longitude,
-              accuracyMeters: Number.isFinite(coords.accuracy) ? coords.accuracy : 999,
-              dopplerSpeedMs: toFiniteOrNull(coords.speed),
-              headingDeg: toFiniteOrNull(coords.heading),
-              altitudeMeters: toFiniteOrNull(coords.altitude),
-              altitudeAccuracyMeters: toFiniteOrNull(coords.altitudeAccuracy),
-              timestampMs: Number.isFinite(position.timestamp) ? position.timestamp : Date.now(),
-            };
-            callbacks.onGnssFix(fix);
+            emitPosition(position);
           },
           (geoErr) => {
             if (geoErr.code === 1) {
-              callbacks.onPermissionChange?.('denied');
+              handleGeoError(geoErr.code, geoErr.message);
             }
-            callbacks.onError?.(new Error(geoErr.message || 'Geolocation error'));
           },
           {
             enableHighAccuracy: true,
-            maximumAge: 0,
+            maximumAge: 10_000,
             timeout: highAccuracyTimeoutMs,
           },
         );
@@ -272,6 +475,17 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
 
     async stop(): Promise<void> {
       active = false;
+      activeCallbacks = null;
+
+      if (capacitorWatchId !== null) {
+        const idToClear = capacitorWatchId;
+        capacitorWatchId = null;
+        try {
+          await Geolocation.clearWatch({ id: idToClear });
+        } catch {
+          // ignore clearWatch errors
+        }
+      }
 
       if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchId);

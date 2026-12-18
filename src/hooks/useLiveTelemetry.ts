@@ -100,6 +100,7 @@ export interface UseLiveTelemetryResult {
   readonly resetTripStats: () => void;
   readonly setOdometer: (meters: number) => void;
   readonly requestSensorPermissions: () => Promise<boolean>;
+  readonly locateNow: () => Promise<boolean>;
 }
 
 export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelemetryResult {
@@ -239,6 +240,17 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
       const nextSf = updateSpeedWithGnss(prevSf, fix);
       speedFilterRef.current = nextSf;
 
+      const hadPosition = lastLatRef.current !== null && lastLonRef.current !== null;
+      const coordsValid =
+        Number.isFinite(fix.latitude) &&
+        Number.isFinite(fix.longitude) &&
+        Math.abs(fix.latitude) <= 90 &&
+        Math.abs(fix.longitude) <= 180;
+
+      if (coordsValid) {
+        setSourceError(null);
+      }
+
       const accepted = nextSf.lastAcceptedFix === fix;
       if (accepted) {
         lastLatRef.current = fix.latitude;
@@ -294,6 +306,24 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
           point,
         ];
         setLiveTrackPoints(liveTrackRef.current);
+      } else if (
+        coordsValid &&
+        Number.isFinite(fix.accuracyMeters) &&
+        fix.accuracyMeters >= 0 &&
+        (!hadPosition || fix.accuracyMeters <= 250)
+      ) {
+        // Populate map position even on coarse/indoor GPS fixes (>25m) without loosening speed EKF accuracy
+        lastLatRef.current = fix.latitude;
+        lastLonRef.current = fix.longitude;
+        lastAccuracyRef.current = fix.accuracyMeters;
+        if (lastAltitudeEllipRef.current === null && fix.altitudeMeters !== null) {
+          lastAltitudeEllipRef.current = fix.altitudeMeters;
+          lastAltitudeMslRef.current = ellipsoidalToMsl(
+            fix.altitudeMeters,
+            fix.latitude,
+            fix.longitude,
+          );
+        }
       }
 
       const alertRes = evaluateSpeedAlert(
@@ -308,7 +338,8 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
         void playOverspeedChime();
       }
 
-      commitSnapshot(fix.timestampMs);
+      const gotFirstPosition = !hadPosition && lastLatRef.current !== null;
+      commitSnapshot(fix.timestampMs, gotFirstPosition);
     },
     [commitSnapshot],
   );
@@ -483,6 +514,16 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
     return granted;
   }, []);
 
+  const locateNow = useCallback(async (): Promise<boolean> => {
+    if (activeSourceRef.current?.requestLocationFix) {
+      return activeSourceRef.current.requestLocationFix();
+    }
+    if (activeSourceRef.current?.requestPermissions) {
+      return activeSourceRef.current.requestPermissions();
+    }
+    return lastLatRef.current !== null && lastLonRef.current !== null;
+  }, []);
+
   return {
     snapshot,
     liveRef,
@@ -496,5 +537,6 @@ export function useLiveTelemetry(options: UseLiveTelemetryOptions): UseLiveTelem
     resetTripStats,
     setOdometer,
     requestSensorPermissions,
+    locateNow,
   };
 }

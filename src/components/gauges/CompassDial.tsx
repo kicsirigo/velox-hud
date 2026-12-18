@@ -63,9 +63,9 @@ export function CompassDial({
       aria-valuemax={360}
       aria-valuenow={normalizedHeading}
       aria-valuetext={`${normalizedHeading} degrees ${cardinal}`}
-      className="flex items-center justify-between gap-4 rounded-2xl p-3.5 velox-surface"
+      className="flex min-w-0 items-center justify-between gap-3 overflow-hidden rounded-2xl p-3.5 sm:gap-4 velox-surface"
     >
-      <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
+      <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden">
         {/* Top Lubber Triangle */}
         <div
           className="absolute -top-1 left-1/2 z-10 -translate-x-1/2"

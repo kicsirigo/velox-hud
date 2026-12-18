@@ -53,7 +53,7 @@ export function HudView({
   return (
     <div
       data-testid="hud-view"
-      className="fixed inset-0 z-40 flex flex-col justify-between velox-safe-area"
+      className="fixed inset-0 z-40 flex flex-col justify-between overflow-hidden velox-safe-area"
       style={{ backgroundColor: '#000000', color: '#F8FAFC' }}
     >
       {/* Mirrored Windshield Projection Stage */}
@@ -66,12 +66,12 @@ export function HudView({
         aria-valuetext={`${speedText} ${unitLabel}`}
         data-testid="hud-projection-stage"
         data-mirrored={mirrored ? 'true' : 'false'}
-        className={`flex flex-1 flex-col items-center justify-center px-6 ${
+        className={`flex min-w-0 flex-1 flex-col items-center justify-center overflow-hidden px-4 sm:px-6 ${
           mirrored ? 'velox-hud-stage' : ''
         }`}
       >
         <div
-          className={`text-[9rem] font-black leading-none tracking-tighter velox-tabular sm:text-[12rem] ${fontClass}`}
+          className={`max-w-full text-[clamp(5.5rem,24vw,12rem)] font-black leading-none tracking-tighter velox-tabular ${fontClass}`}
           style={{ color: primaryColor }}
         >
           {speedText}
@@ -83,7 +83,7 @@ export function HudView({
           {unitLabel}
         </div>
 
-        <div className="mt-8 flex items-center gap-8 text-xl font-bold velox-tabular">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xl font-bold velox-tabular">
           <span style={{ color: '#A1A1AA' }}>
             HDG <strong style={{ color: '#F8FAFC' }}>{Math.round(headingDeg)}° {cardinal}</strong>
           </span>

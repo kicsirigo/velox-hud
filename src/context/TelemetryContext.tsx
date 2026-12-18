@@ -64,6 +64,7 @@ export interface TelemetryActions {
   readonly openReplay: (trip: TripRecord) => Promise<void>;
   readonly closeReplay: () => void;
   readonly requestSensorPermissions: () => Promise<boolean>;
+  readonly locateNow: () => Promise<boolean>;
 }
 
 export interface TelemetryMeta {
@@ -331,6 +332,7 @@ export function TelemetryProvider({
         openReplay,
         closeReplay,
         requestSensorPermissions: live.requestSensorPermissions,
+        locateNow: live.locateNow,
       },
       meta: {
         liveRef: live.liveRef,
@@ -347,6 +349,7 @@ export function TelemetryProvider({
       live.stopRecording,
       live.resetTripStats,
       live.requestSensorPermissions,
+      live.locateNow,
       live.liveRef,
       settings,
       sourceKind,

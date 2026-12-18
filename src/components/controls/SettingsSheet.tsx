@@ -239,7 +239,7 @@ export function SettingsSheet({
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col overflow-y-auto p-4 velox-safe-area shadow-2xl"
+        className="flex h-full w-full max-w-md flex-col overflow-x-hidden p-4 velox-safe-area velox-scroll-y shadow-2xl"
         style={{ backgroundColor: 'var(--bg-canvas)', borderLeft: '1px solid var(--border-subtle)' }}
       >
         {/* Header */}
@@ -475,7 +475,7 @@ export function SettingsSheet({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Altitude</div>
                 <div className="grid grid-cols-2 gap-1.5">

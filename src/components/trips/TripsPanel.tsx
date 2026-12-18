@@ -151,7 +151,7 @@ export function TripsPanel({
   const unitLabel = SPEED_UNIT_LABELS[speedUnit];
 
   return (
-    <div className="flex w-full flex-col gap-3.5">
+    <div className="flex w-full min-w-0 flex-col gap-3.5">
       {/* Status / Error Banner */}
       {statusMessage && (
         <div
@@ -180,33 +180,33 @@ export function TripsPanel({
           type="button"
           onClick={() => gpxInputRef.current?.click()}
           aria-label="Import GPX file"
-          className="velox-touch-target inline-flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold velox-surface"
+          className="velox-touch-target inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold sm:px-3 velox-surface"
           style={{ color: 'var(--text-primary)' }}
         >
-          <FileUp size={16} strokeWidth={1.75} aria-hidden="true" />
-          <span>Import GPX</span>
+          <FileUp size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Import GPX</span>
         </button>
 
         <button
           type="button"
           onClick={() => void handleExportBackup()}
           aria-label="Export full JSON backup"
-          className="velox-touch-target inline-flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold velox-surface"
+          className="velox-touch-target inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold sm:px-3 velox-surface"
           style={{ color: 'var(--text-primary)' }}
         >
-          <DatabaseBackup size={16} strokeWidth={1.75} aria-hidden="true" />
-          <span>Backup</span>
+          <DatabaseBackup size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Backup</span>
         </button>
 
         <button
           type="button"
           onClick={() => backupInputRef.current?.click()}
           aria-label="Restore JSON backup"
-          className="velox-touch-target inline-flex items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold velox-surface"
+          className="velox-touch-target inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold sm:px-3 velox-surface"
           style={{ color: 'var(--text-primary)' }}
         >
-          <Upload size={16} strokeWidth={1.75} aria-hidden="true" />
-          <span>Restore</span>
+          <Upload size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Restore</span>
         </button>
 
         <input
@@ -279,16 +279,16 @@ export function TripsPanel({
                 key={trip.id}
                 className="flex flex-col gap-2.5 rounded-2xl p-3.5 velox-surface"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {trip.name}
                     </h3>
-                    <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
                       {formatTripDate(trip.startedAtMs)} · {formatDurationShort(trip.durationMs)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       onClick={() => void onReplayTrip(trip)}

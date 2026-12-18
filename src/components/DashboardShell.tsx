@@ -61,6 +61,7 @@ export function DashboardShell() {
     parkingSpot,
     liveTrackPoints,
     sourceError,
+    permissionState,
     replayTrip,
     replayPoints,
   } = state;
@@ -99,13 +100,17 @@ export function DashboardShell() {
 
   return (
     <div
-      className="flex h-[100dvh] w-full flex-col overflow-hidden velox-safe-area velox-oled-shift"
-      style={{
-        backgroundColor: 'var(--bg-canvas)',
-        color: 'var(--text-primary)',
-        transform: `translate3d(${oledOffset.x}px, ${oledOffset.y}px, 0)`,
-      }}
+      className="h-[100dvh] w-full max-w-full overflow-hidden"
+      style={{ backgroundColor: 'var(--bg-canvas)' }}
     >
+      <div
+        className="flex h-full w-full min-w-0 flex-col overflow-hidden velox-safe-area velox-oled-shift"
+        style={{
+          backgroundColor: 'var(--bg-canvas)',
+          color: 'var(--text-primary)',
+          transform: `translate3d(${oledOffset.x}px, ${oledOffset.y}px, 0)`,
+        }}
+      >
       {/* Top Cockpit Header */}
       <header
         className="flex shrink-0 items-center justify-between gap-1.5 border-b px-2.5 py-2 sm:gap-2 sm:px-3"
@@ -277,10 +282,10 @@ export function DashboardShell() {
       )}
 
       {/* Main Scrollable Stage */}
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col overflow-y-auto px-3 py-3">
+      <main className="mx-auto flex w-full min-w-0 max-w-4xl flex-1 flex-col overflow-x-hidden px-3 py-3 velox-scroll-y">
         {settings.activeView === 'analog' && (
-          <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-6">
+          <div className="flex min-w-0 flex-col gap-3.5 lg:grid lg:grid-cols-12 lg:items-start">
+            <div className="min-w-0 lg:col-span-6">
               <AnalogGauge
                 speedMs={snapshot.speedMs}
                 speedUnit={settings.speedUnit}
@@ -297,7 +302,7 @@ export function DashboardShell() {
               />
             </div>
 
-            <div className="flex flex-col gap-3 lg:col-span-6">
+            <div className="flex min-w-0 flex-col gap-3 lg:col-span-6">
               <TelemetryTiles
                 snapshot={snapshot}
                 speedUnit={settings.speedUnit}
@@ -392,10 +397,16 @@ export function DashboardShell() {
             <LazyLiveMapView
               latitude={snapshot.latitude}
               longitude={snapshot.longitude}
+              accuracyMeters={snapshot.accuracyMeters}
               headingDeg={snapshot.headingDeg}
+              signalState={snapshot.signalState}
+              permissionState={permissionState}
+              sourceError={sourceError}
+              isSimulated={isSim}
               trackPoints={liveTrackPoints}
               parkingSpot={parkingSpot}
               distanceUnit={settings.distanceUnit}
+              onLocateMe={actions.locateNow}
               onSaveParking={() => actions.saveParkingSpot()}
               onClearParking={actions.clearParkingSpot}
             />
@@ -472,6 +483,7 @@ export function DashboardShell() {
         altitudeUnit={settings.altitudeUnit}
         onClose={actions.closeReplay}
       />
+      </div>
     </div>
   );
 }

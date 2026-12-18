@@ -46,10 +46,10 @@ export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
       aria-valuemax={45}
       aria-valuenow={Math.round(Math.max(-45, Math.min(45, imu.rollDeg)))}
       aria-valuetext={`Roll ${imu.rollDeg.toFixed(1)} degrees, Pitch ${imu.pitchDeg.toFixed(1)} degrees`}
-      className="flex flex-col rounded-2xl p-3.5 velox-surface"
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 velox-surface"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+        <div className="min-w-0">
           <h3
             className="text-xs font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-secondary)' }}
@@ -69,7 +69,7 @@ export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
           onClick={onCalibrate}
           aria-label="Tare inclinometer level"
           title="Tare Level"
-          className="velox-touch-target inline-flex items-center justify-center rounded-xl velox-elevated"
+          className="velox-touch-target inline-flex shrink-0 items-center justify-center rounded-xl velox-elevated"
           style={{ color: imu.isCalibrated ? 'var(--status-lock)' : 'var(--text-primary)' }}
         >
           <Crosshair size={18} strokeWidth={1.75} aria-hidden="true" />
@@ -78,7 +78,7 @@ export function Inclinometer({ imu, liveRef, onCalibrate }: InclinometerProps) {
 
       {/* Artificial Horizon + Vehicle Silhouette */}
       <div
-        className="relative mx-auto my-2 flex h-[150px] w-[150px] items-center justify-center overflow-hidden rounded-full border"
+        className="relative mx-auto my-2 flex aspect-square w-full max-w-[150px] items-center justify-center overflow-hidden rounded-full border"
         style={{
           borderColor: 'var(--border-subtle)',
           backgroundColor: 'var(--bg-canvas)',
