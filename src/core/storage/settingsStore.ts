@@ -69,7 +69,7 @@ const NEEDLE_STYLES: readonly NeedleStyle[] = ['blade', 'neon', 'halo'];
 const SPEED_SCALES: readonly SpeedScale[] = [40, 120, 220, 320, 450];
 const ORIENTATION_LOCKS: readonly OrientationLock[] = ['auto', 'portrait', 'landscape'];
 const CARDINAL_SIZES: readonly CardinalSize[] = ['sm', 'md', 'lg'];
-const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'hud', 'dynamics', 'map', 'trips'];
+const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'dynamics', 'map', 'trips'];
 const SPEED_DISPLAY_MODES: readonly SpeedDisplayMode[] = ['analog', 'digital'];
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 

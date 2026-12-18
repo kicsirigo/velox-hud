@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive Safe-Zone Dial (center 54,54; outer radius 31 inside 33dp safe circle) -->
+    <path
+        android:fillColor="#0A0A0D"
+        android:strokeColor="#27272F"
+        android:strokeWidth="1.8"
+        android:pathData="M 54,23 A 31,31 0 1,0 54,85 A 31,31 0 1,0 54,23 Z" />
+
+    <!-- Base 270 deg Gauge Track (r=26) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#27272F"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M 35.62,72.38 A 26,26 0 1,1 72.38,72.38" />
+
+    <!-- Active Amber Sweep (start -> upper-right) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M 35.62,72.38 A 26,26 0 0,1 70.85,34.18" />
+
+    <!-- Redline Zone -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EF4444"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M 78.22,44.45 A 26,26 0 0,1 72.38,72.38" />
+
+    <!-- Radial Major Ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F8FAFC"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M 39.2,68.8 L 41.6,66.4 M 32.8,54 L 36.2,54 M 39.2,39.2 L 41.6,41.6 M 54,32.8 L 54,36.2 M 68.8,39.2 L 66.4,41.6" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#EF4444"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M 75.2,54 L 71.8,54 M 68.8,68.8 L 66.4,66.4" />
+
+    <!-- Tapered Speedometer Needle -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M 69.2,38.8 L 55.8,55.8 L 50.8,57.2 L 52.2,52.2 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FEF3C7"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:pathData="M 54,54 L 68.0,40.0" />
+
+    <!-- Center Hub -->
+    <path
+        android:fillColor="#0A0A0D"
+        android:strokeColor="#F8FAFC"
+        android:strokeWidth="1.5"
+        android:pathData="M 54,50.2 A 3.8,3.8 0 1,0 54,57.8 A 3.8,3.8 0 1,0 54,50.2 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M 54,52.5 A 1.5,1.5 0 1,0 54,55.5 A 1.5,1.5 0 1,0 54,52.5 Z" />
+
+    <!-- Odometer Accent Bar -->
+    <path
+        android:fillColor="#14141A"
+        android:strokeColor="#27272F"
+        android:strokeWidth="0.8"
+        android:pathData="M 46,68.5 L 62,68.5 A 1.8,1.8 0 0,1 63.8,70.3 A 1.8,1.8 0 0,1 62,72.1 L 46,72.1 A 1.8,1.8 0 0,1 44.2,70.3 A 1.8,1.8 0 0,1 46,68.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F8FAFC"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:pathData="M 49,70.3 L 59,70.3" />
+</vector>

@@ -1,8 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  FlipHorizontal2,
   Gauge,
   History,
   Map as MapIcon,
@@ -30,7 +29,6 @@ import { AnalogGauge } from './gauges/AnalogGauge';
 import { CompassDial } from './gauges/CompassDial';
 import { DigitalGauge } from './gauges/DigitalGauge';
 import { GForceMeter } from './gauges/GForceMeter';
-import { HudView } from './gauges/HudView';
 import { Inclinometer } from './gauges/Inclinometer';
 import { TelemetryTiles } from './gauges/TelemetryTiles';
 import { TripReplayModal } from './trips/TripReplayModal';
@@ -44,7 +42,6 @@ const NAV_ITEMS: readonly {
   readonly icon: typeof Gauge;
 }[] = [
   { id: 'speed', label: 'Speed', icon: Gauge },
-  { id: 'hud', label: 'HUD', icon: FlipHorizontal2 },
   { id: 'dynamics', label: 'Dynamics', icon: Activity },
   { id: 'map', label: 'Map', icon: MapIcon },
   { id: 'trips', label: 'Trips', icon: History },
@@ -82,28 +79,10 @@ export function DashboardShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const oledOffset = useOledShift(settings.oledShiftEnabled, settings.theme);
-  const { isFullscreen, setFullscreen, toggleFullscreen } = useScreenErgonomics(
+  const { isFullscreen, toggleFullscreen } = useScreenErgonomics(
     settings.keepAwakeEnabled,
     settings.orientationLock,
   );
-  const hudPrevFullscreenRef = useRef<boolean | null>(null);
-
-  useEffect(() => {
-    if (settings.activeView === 'hud') {
-      if (hudPrevFullscreenRef.current === null) {
-        hudPrevFullscreenRef.current = isFullscreen;
-        if (!isFullscreen) {
-          void setFullscreen(true);
-        }
-      }
-    } else if (hudPrevFullscreenRef.current !== null) {
-      const prev = hudPrevFullscreenRef.current;
-      hudPrevFullscreenRef.current = null;
-      if (!prev) {
-        void setFullscreen(false);
-      }
-    }
-  }, [settings.activeView, isFullscreen, setFullscreen]);
 
   const isSim = sourceKind === 'simulator';
   const speedUnitLabel = SPEED_UNIT_LABELS[settings.speedUnit];
@@ -128,22 +107,6 @@ export function DashboardShell() {
     const next = COMPASS_SIZES[(idx + 1) % COMPASS_SIZES.length] ?? 'md';
     actions.updateSettings({ compassSize: next });
   };
-
-  if (settings.activeView === 'hud') {
-    return (
-      <HudView
-        speedMs={snapshot.speedMs}
-        speedUnit={settings.speedUnit}
-        speedScale={settings.speedScale}
-        distanceUnit={settings.distanceUnit}
-        tripDistanceMeters={snapshot.tripDistanceMeters}
-        headingDeg={snapshot.headingDeg}
-        fontMode={settings.fontMode}
-        isOverspeed={snapshot.isOverspeed}
-        onExitHud={() => actions.setActiveView('speed')}
-      />
-    );
-  }
 
   const isZeroScrollView = settings.activeView === 'speed' || settings.activeView === 'map';
 
@@ -567,10 +530,10 @@ export function DashboardShell() {
           )}
         </main>
 
-        {/* Bottom 5-Tab View Navigation Bar */}
+        {/* Bottom 4-Tab View Navigation Bar */}
         <nav
           aria-label="Dashboard views"
-          className="grid shrink-0 grid-cols-5 border-t px-1 py-1"
+          className="grid shrink-0 grid-cols-4 border-t px-1 py-1"
           style={{
             borderColor: 'var(--border-subtle)',
             backgroundColor: 'var(--bg-surface)',

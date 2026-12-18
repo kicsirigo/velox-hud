@@ -49,6 +49,28 @@ export interface DirectGnssPluginLike {
   ): Promise<DirectGnssListenerHandle>;
 }
 
+export interface NativeCompassHeadingPayload {
+  readonly headingDeg: number;
+  readonly magneticHeadingDeg?: number;
+  readonly declinationDeg?: number;
+  readonly accuracy?: number;
+  readonly timestampMs?: number;
+}
+
+export interface NativeCompassPluginLike {
+  startWatch(): Promise<unknown>;
+  stopWatch(): Promise<unknown>;
+  setLocation?(options: {
+    readonly latitude: number;
+    readonly longitude: number;
+    readonly altitudeMeters?: number;
+  }): Promise<unknown>;
+  addListener(
+    eventName: 'compassHeading',
+    listenerFunc: (payload: NativeCompassHeadingPayload) => void,
+  ): Promise<DirectGnssListenerHandle>;
+}
+
 interface MotionEventWithPermission {
   readonly requestPermission?: () => Promise<'granted' | 'denied'>;
 }
@@ -147,6 +169,30 @@ export function getDirectGnssPlugin(): DirectGnssPluginLike | null {
   return isDirectGnssPluginLike(plugin) ? plugin : null;
 }
 
+function isNativeCompassPluginLike(value: unknown): value is NativeCompassPluginLike {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate['startWatch'] === 'function' &&
+    typeof candidate['stopWatch'] === 'function' &&
+    typeof candidate['addListener'] === 'function'
+  );
+}
+
+export function getNativeCompassPlugin(): NativeCompassPluginLike | null {
+  if (!isCapacitorNative()) {
+    return null;
+  }
+  const cap = getCapacitorGlobal();
+  if (cap === null || cap.Plugins === undefined) {
+    return null;
+  }
+  const plugin = cap.Plugins['NativeCompass'];
+  return isNativeCompassPluginLike(plugin) ? plugin : null;
+}
+
 /**
  * Request iOS 13+ DeviceMotion / DeviceOrientation permissions.
  * Must be invoked directly inside a synchronous user tap/click handler on iOS Safari.
@@ -238,6 +284,8 @@ function positionToGnssFix(position: GenericPositionLike): GnssFix {
 }
 
 function directGnssPayloadToGnssFix(payload: DirectGnssFixPayload): GnssFix {
+  const satellitesUsed = toFiniteOrNull(payload.satellitesUsed);
+  const satellitesVisible = toFiniteOrNull(payload.satellitesVisible);
   return {
     latitude: payload.latitude,
     longitude: payload.longitude,
@@ -249,6 +297,8 @@ function directGnssPayloadToGnssFix(payload: DirectGnssFixPayload): GnssFix {
     headingDeg: toFiniteOrNull(payload.headingDeg),
     altitudeMeters: toFiniteOrNull(payload.altitudeMeters),
     altitudeAccuracyMeters: toFiniteOrNull(payload.altitudeAccuracyMeters),
+    ...(satellitesUsed !== null ? { satellitesUsed } : {}),
+    ...(satellitesVisible !== null ? { satellitesVisible } : {}),
     timestampMs:
       typeof payload.timestampMs === 'number' && Number.isFinite(payload.timestampMs)
         ? payload.timestampMs
@@ -297,6 +347,8 @@ async function ensureCapacitorLocationPermission(): Promise<boolean> {
 
 interface DeviceOrientationEventLike extends Event {
   readonly alpha?: number | null;
+  readonly beta?: number | null;
+  readonly gamma?: number | null;
   readonly absolute?: boolean;
   readonly webkitCompassHeading?: number;
 }
@@ -316,6 +368,62 @@ function normalizeHeadingDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
+function computeTiltCompensatedWebHeading(
+  alphaDeg: number,
+  betaDeg: number,
+  gammaDeg: number,
+  screenAngleDeg: number,
+): number | null {
+  const degToRad = Math.PI / 180;
+  const a = alphaDeg * degToRad;
+  const b = betaDeg * degToRad;
+  const g = gammaDeg * degToRad;
+
+  const cA = Math.cos(a);
+  const sA = Math.sin(a);
+  const cB = Math.cos(b);
+  const sB = Math.sin(b);
+  const cG = Math.cos(g);
+  const sG = Math.sin(g);
+
+  // W3C Z-X'-Y'' rotation matrix R mapping device frame to world ENU
+  const r00 = cA * cG - sA * sB * sG;
+  const r01 = -cB * sA;
+  const r02 = cA * sG + cG * sA * sB;
+  const r10 = cG * sA + cA * sB * sG;
+  const r11 = cA * cB;
+  const r12 = sA * sG - cA * cG * sB;
+  const r22 = cB * cG;
+
+  const normScreen = ((Math.round(screenAngleDeg) % 360) + 360) % 360;
+  let topE = r01;
+  let topN = r11;
+  if (normScreen === 90) {
+    topE = r00;
+    topN = r10;
+  } else if (normScreen === 180) {
+    topE = -r01;
+    topN = -r11;
+  } else if (normScreen === 270) {
+    topE = -r00;
+    topN = -r10;
+  }
+
+  const backE = -r02;
+  const backN = -r12;
+  let fwdE = r22 >= 0 ? r22 * topE + backE : backE;
+  let fwdN = r22 >= 0 ? r22 * topN + backN : backN;
+
+  if (Math.hypot(fwdE, fwdN) < 0.15) {
+    fwdE = r22 >= 0 ? topE : -topE;
+    fwdN = r22 >= 0 ? topN : -topN;
+  }
+  if (Math.hypot(fwdE, fwdN) < 1e-4) {
+    return null;
+  }
+  return normalizeHeadingDeg((Math.atan2(fwdE, fwdN) * 180) / Math.PI);
+}
+
 function extractCompassHeadingDeg(
   event: DeviceOrientationEventLike,
   isAbsoluteEvent: boolean,
@@ -333,7 +441,24 @@ function extractCompassHeadingDeg(
     Number.isFinite(event.alpha);
 
   if (hasAbsoluteAlpha && typeof event.alpha === 'number') {
-    return normalizeHeadingDeg(360 - event.alpha + getScreenOrientationAngleDeg());
+    const screenAngle = getScreenOrientationAngleDeg();
+    if (
+      typeof event.beta === 'number' &&
+      Number.isFinite(event.beta) &&
+      typeof event.gamma === 'number' &&
+      Number.isFinite(event.gamma)
+    ) {
+      const tiltCompensated = computeTiltCompensatedWebHeading(
+        event.alpha,
+        event.beta,
+        event.gamma,
+        screenAngle,
+      );
+      if (tiltCompensated !== null) {
+        return tiltCompensated;
+      }
+    }
+    return normalizeHeadingDeg(360 - event.alpha + screenAngle);
   }
 
   return null;
@@ -352,6 +477,9 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
   let capacitorWatchId: CallbackID | null = null;
   let directGnssListener: DirectGnssListenerHandle | null = null;
   let directGnssWatching = false;
+  let nativeCompassListener: DirectGnssListenerHandle | null = null;
+  let nativeCompassWatching = false;
+  let lastDeclinationSyncMs = 0;
   let wakeLockSentinel: WakeLockSentinelLike | null = null;
   let active = false;
   let activeCallbacks: TelemetryCallbacks | null = null;
@@ -360,6 +488,72 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
   let orientationListener: ((event: Event) => void) | null = null;
   let receivedAbsoluteOrientation = false;
   let visibilityListener: (() => void) | null = null;
+
+  function syncNativeCompassLocation(
+    latitude: number,
+    longitude: number,
+    altitudeMeters: number | null,
+  ): void {
+    const now = Date.now();
+    if (lastDeclinationSyncMs !== 0 && now - lastDeclinationSyncMs < 60_000) {
+      return;
+    }
+    const compass = getNativeCompassPlugin();
+    if (compass === null || typeof compass.setLocation !== 'function') {
+      return;
+    }
+    lastDeclinationSyncMs = now;
+    void compass
+      .setLocation({
+        latitude,
+        longitude,
+        ...(altitudeMeters !== null && Number.isFinite(altitudeMeters) ? { altitudeMeters } : {}),
+      })
+      .catch(() => undefined);
+  }
+
+  async function startNativeCompass(plugin: NativeCompassPluginLike): Promise<boolean> {
+    if (nativeCompassListener === null) {
+      try {
+        const handle = await plugin.addListener(
+          'compassHeading',
+          (payload: NativeCompassHeadingPayload) => {
+            if (!active || activeCallbacks === null) {
+              return;
+            }
+            if (typeof payload.headingDeg === 'number' && Number.isFinite(payload.headingDeg)) {
+              const ts =
+                typeof payload.timestampMs === 'number' && Number.isFinite(payload.timestampMs)
+                  ? payload.timestampMs
+                  : Date.now();
+              activeCallbacks.onCompassHeading?.(normalizeHeadingDeg(payload.headingDeg), ts);
+            }
+          },
+        );
+        if (!active) {
+          void handle.remove().catch(() => undefined);
+          return false;
+        }
+        nativeCompassListener = handle;
+      } catch {
+        return false;
+      }
+    }
+
+    if (!nativeCompassWatching) {
+      try {
+        await plugin.startWatch();
+        if (!active) {
+          void plugin.stopWatch().catch(() => undefined);
+          return false;
+        }
+        nativeCompassWatching = true;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
 
   async function requestAndHoldWakeLock(): Promise<void> {
     if (!enableWakeLock || !active) {
@@ -376,7 +570,9 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
       return;
     }
     activeCallbacks.onPermissionChange?.('granted');
-    activeCallbacks.onGnssFix(positionToGnssFix(position));
+    const fix = positionToGnssFix(position);
+    syncNativeCompassLocation(fix.latitude, fix.longitude, fix.altitudeMeters);
+    activeCallbacks.onGnssFix(fix);
   }
 
   function emitDirectGnssFix(payload: DirectGnssFixPayload): void {
@@ -387,7 +583,9 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
       return;
     }
     activeCallbacks.onPermissionChange?.('granted');
-    activeCallbacks.onGnssFix(directGnssPayloadToGnssFix(payload));
+    const fix = directGnssPayloadToGnssFix(payload);
+    syncNativeCompassLocation(fix.latitude, fix.longitude, fix.altitudeMeters);
+    activeCallbacks.onGnssFix(fix);
   }
 
   function handleGeoError(code: number | undefined, message: string | undefined): void {
@@ -719,25 +917,30 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
         };
         window.addEventListener('devicemotion', motionListener);
 
-        receivedAbsoluteOrientation = false;
-        absoluteOrientationListener = (event: Event) => {
-          const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, true);
-          if (heading !== null) {
-            receivedAbsoluteOrientation = true;
-            callbacks.onCompassHeading?.(heading, Date.now());
-          }
-        };
-        orientationListener = (event: Event) => {
-          if (receivedAbsoluteOrientation) {
-            return;
-          }
-          const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, false);
-          if (heading !== null) {
-            callbacks.onCompassHeading?.(heading, Date.now());
-          }
-        };
-        window.addEventListener('deviceorientationabsolute', absoluteOrientationListener);
-        window.addEventListener('deviceorientation', orientationListener);
+        const nativeCompass = getNativeCompassPlugin();
+        if (nativeCompass !== null) {
+          void startNativeCompass(nativeCompass);
+        } else {
+          receivedAbsoluteOrientation = false;
+          absoluteOrientationListener = (event: Event) => {
+            const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, true);
+            if (heading !== null) {
+              receivedAbsoluteOrientation = true;
+              callbacks.onCompassHeading?.(heading, Date.now());
+            }
+          };
+          orientationListener = (event: Event) => {
+            if (receivedAbsoluteOrientation) {
+              return;
+            }
+            const heading = extractCompassHeadingDeg(event as DeviceOrientationEventLike, false);
+            if (heading !== null) {
+              callbacks.onCompassHeading?.(heading, Date.now());
+            }
+          };
+          window.addEventListener('deviceorientationabsolute', absoluteOrientationListener);
+          window.addEventListener('deviceorientation', orientationListener);
+        }
       }
 
       if (enableWakeLock) {
@@ -778,6 +981,29 @@ export function createWebHardwareSource(options: HardwareSourceOptions = {}): Te
           }
         }
       }
+
+      if (nativeCompassListener !== null) {
+        const listenerToRemove = nativeCompassListener;
+        nativeCompassListener = null;
+        try {
+          await listenerToRemove.remove();
+        } catch {
+          // ignore remove errors
+        }
+      }
+
+      if (nativeCompassWatching) {
+        nativeCompassWatching = false;
+        const nativeCompass = getNativeCompassPlugin();
+        if (nativeCompass !== null) {
+          try {
+            await nativeCompass.stopWatch();
+          } catch {
+            // ignore stopWatch errors
+          }
+        }
+      }
+      lastDeclinationSyncMs = 0;
 
       if (capacitorWatchId !== null) {
         const idToClear = capacitorWatchId;

@@ -1,11 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AnalogGauge } from '../../src/components/gauges/AnalogGauge';
-import { HudView } from '../../src/components/gauges/HudView';
 
-describe('AnalogGauge & HudView', () => {
+describe('AnalogGauge', () => {
   it('renders major scale ticks for 40, 220, and 450 scales', () => {
     const { rerender } = render(
       <AnalogGauge
@@ -81,38 +79,5 @@ describe('AnalogGauge & HudView', () => {
 
     const odo = screen.getByTestId('rolling-odometer');
     expect(odo).toHaveAttribute('aria-label', 'Odometer 000123 km');
-  });
-
-  it('renders HudView on pure black canvas with toggleable horizontal mirror and exit button', async () => {
-    const user = userEvent.setup();
-    const onExit = vi.fn();
-
-    render(
-      <HudView
-        speedMs={20}
-        speedUnit="kmh"
-        speedScale={220}
-        distanceUnit="km"
-        tripDistanceMeters={4200}
-        headingDeg={90}
-        fontMode="sans"
-        isOverspeed={false}
-        onExitHud={onExit}
-      />,
-    );
-
-    const hudRoot = screen.getByTestId('hud-view');
-    expect(hudRoot).toHaveStyle({ backgroundColor: 'rgb(0, 0, 0)' });
-
-    const stage = screen.getByTestId('hud-projection-stage');
-    expect(stage).toHaveAttribute('data-mirrored', 'true');
-    expect(stage).toHaveClass('velox-hud-stage');
-
-    await user.click(screen.getByRole('button', { name: /disable hud horizontal mirror/i }));
-    expect(stage).toHaveAttribute('data-mirrored', 'false');
-    expect(stage).not.toHaveClass('velox-hud-stage');
-
-    await user.click(screen.getByRole('button', { name: /exit hud mode/i }));
-    expect(onExit).toHaveBeenCalledTimes(1);
   });
 });

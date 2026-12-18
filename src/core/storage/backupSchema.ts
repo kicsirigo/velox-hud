@@ -50,7 +50,7 @@ const NEEDLE_STYLES: readonly NeedleStyle[] = ['blade', 'neon', 'halo'];
 const SPEED_SCALES: readonly SpeedScale[] = [40, 120, 220, 320, 450];
 const ORIENTATION_LOCKS: readonly OrientationLock[] = ['auto', 'portrait', 'landscape'];
 const CARDINAL_SIZES: readonly CardinalSize[] = ['sm', 'md', 'lg'];
-const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'hud', 'dynamics', 'map', 'trips'];
+const DASHBOARD_VIEWS: readonly DashboardView[] = ['speed', 'dynamics', 'map', 'trips'];
 const SPEED_DISPLAY_MODES: readonly SpeedDisplayMode[] = ['analog', 'digital'];
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -174,7 +174,7 @@ function validateSettingsStrict(raw: unknown): AppSettings {
   let activeView: DashboardView;
   let speedDisplayMode: SpeedDisplayMode;
 
-  if (rawActiveView === 'analog') {
+  if (rawActiveView === 'analog' || rawActiveView === 'hud') {
     activeView = 'speed';
     speedDisplayMode = 'analog';
   } else if (rawActiveView === 'digital') {

@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DirectGnssPlugin.class);
         registerPlugin(ImmersiveModePlugin.class);
+        registerPlugin(NativeCompassPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

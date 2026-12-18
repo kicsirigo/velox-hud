@@ -336,6 +336,8 @@ describe('platformBridge hardware geolocation', () => {
       headingDeg: 92.5,
       altitudeMeters: 118.4,
       altitudeAccuracyMeters: 3.1,
+      satellitesUsed: 10,
+      satellitesVisible: 18,
       timestampMs: 1_700_000_005_000,
     });
 
@@ -351,6 +353,8 @@ describe('platformBridge hardware geolocation', () => {
       headingDeg: 180,
       altitudeMeters: 112,
       altitudeAccuracyMeters: null,
+      satellitesUsed: 9,
+      satellitesVisible: 16,
       timestampMs: 1_700_000_010_000,
     });
 
@@ -447,5 +451,103 @@ describe('platformBridge hardware geolocation', () => {
     expect(mockWatchPosition).not.toHaveBeenCalled();
     await source.stop();
     expect(mockListenerRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses NativeCompass plugin on native Android, forwards True North location, ignores WebView orientation events, and cleans up on stop', async () => {
+    const compassListenerBox: { fn: ((payload: Record<string, unknown>) => void) | null } = {
+      fn: null,
+    };
+    const gnssListenerBox: { fn: ((payload: Record<string, unknown>) => void) | null } = {
+      fn: null,
+    };
+    const mockCompassRemove = vi.fn().mockResolvedValue(undefined);
+    const mockCompassStart = vi.fn().mockResolvedValue({ watching: true, sensor: 'rotation_vector' });
+    const mockCompassStop = vi.fn().mockResolvedValue(undefined);
+    const mockCompassSetLocation = vi.fn().mockResolvedValue(undefined);
+    const mockCompassAddListener = vi.fn().mockImplementation(
+      (eventName: string, handler: (payload: Record<string, unknown>) => void) => {
+        if (eventName === 'compassHeading') {
+          compassListenerBox.fn = handler;
+        }
+        return Promise.resolve({ remove: mockCompassRemove });
+      },
+    );
+
+    const mockDirectRemove = vi.fn().mockResolvedValue(undefined);
+    (globalThis as Record<string, unknown>)['Capacitor'] = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        DirectGnss: {
+          checkPermissions: vi.fn().mockResolvedValue({ location: 'granted' }),
+          requestPermissions: vi.fn().mockResolvedValue({ location: 'granted' }),
+          addListener: vi.fn().mockImplementation(
+            (eventName: string, handler: (payload: Record<string, unknown>) => void) => {
+              if (eventName === 'gnssFix') {
+                gnssListenerBox.fn = handler;
+              }
+              return Promise.resolve({ remove: mockDirectRemove });
+            },
+          ),
+          startWatch: vi.fn().mockResolvedValue({ watching: true }),
+          stopWatch: vi.fn().mockResolvedValue(undefined),
+          getLastKnownFix: vi.fn().mockResolvedValue({ available: false }),
+        },
+        NativeCompass: {
+          startWatch: mockCompassStart,
+          stopWatch: mockCompassStop,
+          setLocation: mockCompassSetLocation,
+          addListener: mockCompassAddListener,
+        },
+      },
+    };
+
+    const onCompassHeading = vi.fn();
+    const onGnssFix = vi.fn();
+    const source = createWebHardwareSource({ enableWakeLock: false });
+
+    await source.start({
+      onGnssFix,
+      onImuSample: vi.fn(),
+      onCompassHeading,
+    });
+
+    await vi.waitFor(() => {
+      expect(mockCompassAddListener).toHaveBeenCalledWith('compassHeading', expect.any(Function));
+      expect(mockCompassStart).toHaveBeenCalledTimes(1);
+    });
+
+    // Emit native hardware compass heading
+    compassListenerBox.fn?.({ headingDeg: 142.5, timestampMs: 1_700_000_020_000 });
+    expect(onCompassHeading).toHaveBeenLastCalledWith(142.5, 1_700_000_020_000);
+
+    // WebView deviceorientationabsolute must be ignored while NativeCompass is active
+    onCompassHeading.mockClear();
+    const noisyWebEvt = new Event('deviceorientationabsolute') as Event & {
+      alpha: number;
+      absolute: boolean;
+    };
+    noisyWebEvt.alpha = 10;
+    noisyWebEvt.absolute = true;
+    window.dispatchEvent(noisyWebEvt);
+    expect(onCompassHeading).not.toHaveBeenCalled();
+
+    // GNSS fix feeds coordinates into NativeCompass.setLocation for geomagnetic declination
+    gnssListenerBox.fn?.({
+      latitude: 47.4979,
+      longitude: 19.0402,
+      accuracyMeters: 5,
+      altitudeMeters: 120,
+      timestampMs: 1_700_000_025_000,
+    });
+    expect(mockCompassSetLocation).toHaveBeenCalledWith({
+      latitude: 47.4979,
+      longitude: 19.0402,
+      altitudeMeters: 120,
+    });
+
+    await source.stop();
+    expect(mockCompassRemove).toHaveBeenCalledTimes(1);
+    expect(mockCompassStop).toHaveBeenCalledTimes(1);
   });
 });

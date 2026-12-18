@@ -43,7 +43,7 @@ const UI_COMMIT_INTERVAL_MS = 50; // 20 Hz throttled React state commits
 const MAX_LIVE_TRACK_POINTS = 1500;
 const GNSS_HEADING_MIN_SPEED_MS = 3.0;
 const GNSS_HEADING_FRESH_MS = 3_000;
-const COMPASS_LPF_ALPHA = 0.25;
+const COMPASS_LPF_ALPHA = 0.45;
 
 function generateTripId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

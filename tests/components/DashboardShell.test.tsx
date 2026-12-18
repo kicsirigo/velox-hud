@@ -47,7 +47,7 @@ describe('DashboardShell', () => {
     window.localStorage.clear();
   });
 
-  it('switches cleanly between Speed (Analog/Digital), HUD, Dynamics, and Trips views', async () => {
+  it('switches cleanly between Speed (Analog/Digital), Dynamics, and Trips views', async () => {
     const user = userEvent.setup();
     const { source } = createControlledSource();
     const db = createTripDb(`velox-test-nav-${Date.now()}`);
@@ -56,6 +56,7 @@ describe('DashboardShell', () => {
 
     // Default Speed view with Analog speedometer
     expect(screen.getByRole('meter', { name: /analog speedometer/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /hud view/i })).not.toBeInTheDocument();
 
     // Toggle to Digital via top segmented pill
     await user.click(screen.getByRole('button', { name: /^digital$/i }));
@@ -72,14 +73,6 @@ describe('DashboardShell', () => {
     expect(screen.getByRole('meter', { name: /roll and pitch inclinometer/i })).toBeInTheDocument();
     expect(screen.getByText(/0\.00 km/i)).toBeInTheDocument();
     expect(screen.getByText(/ODO 0 km/i)).toBeInTheDocument();
-
-    // Switch to HUD
-    await user.click(screen.getByRole('button', { name: /hud view/i }));
-    expect(screen.getByTestId('hud-view')).toBeInTheDocument();
-
-    // Exit HUD returns to Speed view (Analog)
-    await user.click(screen.getByRole('button', { name: /exit hud mode/i }));
-    expect(screen.getByRole('meter', { name: /analog speedometer/i })).toBeInTheDocument();
 
     // Switch to Trips
     await user.click(screen.getByRole('button', { name: /trips view/i }));
@@ -147,7 +140,7 @@ describe('DashboardShell', () => {
     await db.close();
   });
 
-  it('toggles fullscreen via top-bar button and auto-enables/restores fullscreen for HUD view', async () => {
+  it('toggles native Android fullscreen via top-bar button', async () => {
     const user = userEvent.setup();
     const nativeSetFullscreen = vi.fn(async ({ enabled }: { enabled: boolean }) => ({
       isFullscreen: enabled,
@@ -180,13 +173,6 @@ describe('DashboardShell', () => {
 
       await user.click(screen.getByRole('button', { name: /exit fullscreen/i }));
       expect(nativeSetFullscreen).toHaveBeenCalledWith({ enabled: false });
-
-      // Entering HUD auto-enables fullscreen; exiting HUD restores it to false
-      await user.click(screen.getByRole('button', { name: /hud view/i }));
-      expect(nativeSetFullscreen).toHaveBeenLastCalledWith({ enabled: true });
-
-      await user.click(screen.getByRole('button', { name: /exit hud mode/i }));
-      expect(nativeSetFullscreen).toHaveBeenLastCalledWith({ enabled: false });
 
       await db.close();
     } finally {

@@ -25,6 +25,7 @@ export function CompassDial({
   onCycleSize,
 }: CompassDialProps) {
   const ringRef = useRef<HTMLDivElement | null>(null);
+  const degreeTextRef = useRef<HTMLSpanElement | null>(null);
   const smoothedHeadingRef = useRef<number>(cumulativeHeadingDeg);
 
   useEffect(() => {
@@ -50,12 +51,16 @@ export function CompassDial({
       if (prefersReduced) {
         smoothedHeadingRef.current = targetHeading;
       } else {
-        const alpha = 1 - Math.exp(-12 * dtSec);
+        const alpha = 1 - Math.exp(-16 * dtSec);
         smoothedHeadingRef.current += (targetHeading - smoothedHeadingRef.current) * alpha;
       }
 
       if (ringRef.current) {
         ringRef.current.style.transform = `rotate(${(-smoothedHeadingRef.current).toFixed(2)}deg)`;
+      }
+      if (degreeTextRef.current) {
+        const deg = ((Math.round(smoothedHeadingRef.current) % 360) + 360) % 360;
+        degreeTextRef.current.textContent = `${String(deg).padStart(3, '0')}°`;
       }
 
       rafId = window.requestAnimationFrame(updateRing);
@@ -126,6 +131,7 @@ export function CompassDial({
         </div>
 
         <span
+          ref={degreeTextRef}
           className="pointer-events-none absolute font-mono text-xs font-bold velox-tabular"
           style={{ color: 'var(--text-primary)' }}
         >
